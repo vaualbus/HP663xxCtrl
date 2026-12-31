@@ -19,6 +19,17 @@ namespace HP663xxCtrl {
 
         public bool HasOutputComp => false;
 
+        public bool HasHighAlwaysComp => false;
+
+        // The 2304A has no trigger system like the HP supplies: its pulse
+        // measurements work in another way and are not written yet.
+        public bool HasAcquisition => false;
+
+        public void Recover()
+        {
+            dev.Clear();
+        }
+
         public bool HasTwoMeasureChannels => false;  //TODO: Check if we can measure both cahnnels here! // { get; private set; }
 
         public bool HasOVP { get { return false; } }
@@ -251,7 +262,7 @@ namespace HP663xxCtrl {
 
             // Immediate always has a trigger count of 1
             WriteString("SENSe:FUNCtion \"" + modeString + "\"");
-            WriteString("SENS:NPLC " + nplc.ToString());
+            WriteString("SENS:NPLC " + nplc.ToString(CI));
             DLogStopwatch = new System.Diagnostics.Stopwatch();
             DLogStopwatch.Start();
             Query("*OPC?");
@@ -311,80 +322,7 @@ namespace HP663xxCtrl {
             int triggerOffset = 0,
             MeasWindowType windoType = MeasWindowType.Null)
         {
-            //double nplc = 1;
-            // Always 33 us integration time, but a 278 us period
-
-            if (triggerCount * numPoints > 5000)
-            {
-                throw new InvalidOperationException();
-            }
-           
-            string modeString;
-            if (mode == SenseModeEnum.DVM && !HasDVM)
-            {
-                throw new Exception();
-            }
-
-            switch (mode)
-            {
-                case SenseModeEnum.CURRENT: { modeString = "CURR"; } break;
-                case SenseModeEnum.VOLTAGE: { modeString = "VOLT"; }  break;
-                case SenseModeEnum.DVM: { modeString = "DVM"; }  break;
-                default: { throw new InvalidOperationException("Unknown transient measurement mode"); }
-            }
-           
-            WriteString("SENSE:PCURRENT:SYNC OFF"); // off is digitization mode
-            WriteString("SENSe:FUNCtion \"" + modeString + "\"");
-            if (numPoints < 1 || numPoints > 4096)
-            {
-                throw new InvalidOperationException("Number of points must be betweer 1 and 4096");
-            }
-
-            // Immediate always has a trigger count of 1
-            if (triggerEdge == TriggerSlopeEnum.Immediate)
-            {
-                triggerCount = 1;
-            }
-            if (interval < 15.6e-6)
-            {
-                interval = 15.6e-6;
-            }
-            if (interval > 1e4)
-            {
-                interval = 1e4;
-            }
-
-            WriteString("SENSe:PCUR:AVERAGE " + numPoints.ToString(CI) + "; " +
-                "TINTerval " + interval.ToString(CI) + ";" +
-                "OFFSET:POINTS " + triggerOffset.ToString(CI));
-
-            if (triggerEdge == TriggerSlopeEnum.Immediate || double.IsNaN(level))
-            {
-                WriteString("TRIG:ACQ:SOURCE BUS");
-                WriteString("ABORT;*WAI");
-                WriteString("INIT:NAME ACQ;:TRIG:ACQ");
-            }
-            else
-            {
-                string slopeStr = "EITH";
-                switch (triggerEdge)
-                {
-                    case TriggerSlopeEnum.Either: { slopeStr = "EITH"; }  break;
-                    case TriggerSlopeEnum.Positive: { slopeStr = "POS"; } break;
-                    case TriggerSlopeEnum.Negative: { slopeStr = "NEG"; } break;
-                }
-                WriteString("TRIG:ACQ:COUNT:" + modeString + " " + triggerCount.ToString(CI) + ";" +
-                    ":TRIG:ACQ:LEVEL:" + modeString + " " + level.ToString(CI) + ";" +
-                    ":TRIG:ACQ:SLOPE:" + modeString + " " + slopeStr + ";" +
-                    ":TRIG:ACQ:HYST:" + modeString + " " + hysteresis.ToString(CI));
-                WriteString("TRIG:ACQ:SOURCE INT");
-                WriteString("ABORT;*WAI");
-                WriteString("INIT:NAME ACQ");
-            }
-           
-            // Clear status byte
-            Query("*ESR?");
-            WriteString("*OPC");
+            throw new NotSupportedException("Acquisition is not available on the 2304A, use Logging instead.");
         }
 
         public bool IsMeasurementFinished()
@@ -394,7 +332,8 @@ namespace HP663xxCtrl {
 
         public void AbortMeasurement()
         {
-            Query("ABORT;*OPC?");
+            // Every reading is a complete MEASure query: nothing keeps running, and
+            // the 2304A has no ABORt command.
         }
 
         public MeasArray EndMeasure(
@@ -402,38 +341,7 @@ namespace HP663xxCtrl {
             SenseModeEnum mode,
             int triggerCount = 1)
         {
-            /*StatusByteEnum stb;
-            do {
-                System.Threading.Thread.Sleep(50);
-                stb = (StatusByteEnum)dev.IO.ReadSTB();
-            } while (!stb.HasFlag(StatusByteEnum.MesasgeAvailable));
-            dev.ReadString(); // read the +1 from *OPC?*/
-
-            if (mode == SenseModeEnum.CURRENT)
-            {
-                WriteString("FETCH:ARRay:CURRent?");
-            }
-            else
-            {
-                WriteString("FETCH:ARRay:VOLTAGE?");
-            }
-
-            float[] data = dev.FormattedIO.ReadBinaryBlockOfSingle();
-            MeasArray res = new MeasArray();
-            res.Mode = mode;
-            res.Data = new double[triggerCount][];
-            int numPoints = data.Length / triggerCount;
-            for (int i = 0; i < triggerCount; i++)
-            {
-                res.Data[i] = data.Skip(numPoints * i)
-                    .Take(numPoints)
-                    .Select(x => (double)x)
-                    .ToArray();
-
-            }
-            // Might be rounded, so return the actual value, not the requested value
-            res.TimeInterval = double.Parse(Query("SENSE:SWEEP:TINT?"), CI);
-            return res;
+            throw new NotSupportedException("Acquisition is not available on the 2304A, use Logging instead.");
         }
 
         public void ClearProtection()
@@ -522,7 +430,7 @@ namespace HP663xxCtrl {
             ClearErrors();
             WriteString("FORMAT ASCII"); // Single seems broken, so does double?!
             //WriteString("FORMat:BORDer NORMAL");
-            LFrequency = Double.Parse(Query("SYSTEM:LFRequency?"));
+            LFrequency = Double.Parse(Query("SYSTEM:LFRequency?"), CI);
 
             swVersion = "";
         }
@@ -562,7 +470,7 @@ namespace HP663xxCtrl {
             //WriteString(cmd);
             return Query(cmd).Trim()
                 .Split(new char[] { ',' })
-                .Select(x => double.Parse(x)).ToArray();
+                .Select(x => double.Parse(x, CI)).ToArray();
             //return dev.FormattedIO.ReadBinaryBlockOfDouble();
         }
         void WriteString(string msg)
@@ -573,8 +481,14 @@ namespace HP663xxCtrl {
         {
             // When  
             StatusByteEnum status = (StatusByteEnum)dev.ReadStatusByte();
+            var waiting = System.Diagnostics.Stopwatch.StartNew();
             while (!status.HasFlag(StatusByteEnum.MessageAvailable))
             {
+                if (waiting.ElapsedMilliseconds > 5000)
+                {
+                    throw new TimeoutException("The 2304A did not answer.");
+                }
+                System.Threading.Thread.Sleep(1);
                 status = (StatusByteEnum)dev.ReadStatusByte();
             };
             string ret = dev.FormattedIO.ReadLine();
@@ -602,26 +516,36 @@ namespace HP663xxCtrl {
 
         public void SetDisplayState(DisplayState state)
         {
-            throw new NotImplementedException();
+            WriteString(":DISP:ENAB " + (state == DisplayState.ON ? "ON" : "OFF"));
         }
 
         public void SetDisplayText(string val, bool clearIt = false)
         {
-            throw new NotImplementedException();
+            if (clearIt)
+            {
+                WriteString(":DISP:TEXT:STAT OFF");
+            }
+            else
+            {
+                WriteString($":DISP:TEXT:DATA \"{val}\"");
+                WriteString(":DISP:TEXT:STAT ON");
+            }
         }
+
         public void SetMeasureWindowType(MeasWindowType type)
         {
-            throw new NotImplementedException();
+            // The 2304A has no window setting.
         }
+
         public string GetSystemErrorStr()
         {
-            return "";
+            return Query("SYST:ERR?").Trim();
         }
 
         public OutputEnum GetOutputState()
         {
             OutputEnum result = OutputEnum.Output_None;
-            var outStateStr = QueryString(":OUTP:STAT?;:OUTP2:STAT?");
+            var outStateStr = QueryString(":OUTP:STAT?");
 
             // Setup a measurement to read the curent I/V values.
             if (outStateStr[0] == "1")

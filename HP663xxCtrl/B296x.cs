@@ -19,6 +19,15 @@ namespace HP663xxCtrl
         private CultureInfo CI = CultureInfo.InvariantCulture;
 
         public bool HasOutputComp => true;
+
+        public bool HasHighAlwaysComp => false;
+
+        public bool HasAcquisition => false; // StartMeasure is not written yet
+
+        public void Recover()
+        {
+            dev.Clear();
+        }
         public bool HasTwoMeasureChannels { get; private set; }
 
         private bool UseTraceBuffer => false;
@@ -125,10 +134,10 @@ namespace HP663xxCtrl
             var voltStateBit = QueryInt(":STAT:QUES:VOLT:COND?")[0];
             var currStateBit = QueryInt(":STAT:QUES:CURR:COND?")[0];
 
-            statusFlags.OVP =  voltStateBit == 0x1;
-            statusFlags.OCP  = currStateBit == 0x1;
-            statusFlags.OVP2 = voltStateBit == 0x2;
-            statusFlags.OCP2 = currStateBit == 0x2;
+            statusFlags.OVP = (voltStateBit & 0x1) != 0;
+            statusFlags.OCP = (currStateBit & 0x1) != 0;
+            statusFlags.OVP2 = (voltStateBit & 0x2) != 0;
+            statusFlags.OCP2 = (currStateBit & 0x2) != 0;
             statusFlags.Calibration = QueryInt(":STAT:QUES:CAL:COND?")[0] != 0; // Ch1 == Ch2
             statusFlags.OverTemperature = QueryInt(":STAT:QUES:TEMP:COND?")[0] != 0; // Ch1 == Ch2
             // flags.WaitingForTrigger = ???
@@ -319,19 +328,22 @@ namespace HP663xxCtrl
 
         public void SetOCP(bool enabled)
         {
-            WriteString(":OUT:PROT:STAT " + (enabled ? "1" : "0"));
+            WriteString(":OUTP:PROT:STAT " + (enabled ? "1" : "0"));
+
+            if (HasOutput2)
+            {
+                WriteString(":OUTP2:PROT:STAT " + (enabled ? "1" : "0"));
+            }
         }
 
         public void SetOutputCompensation(OutputCompensationEnum comp)
         {
-            if (comp == OutputCompensationEnum.High)
-            {
-                WriteString(":OUT:HCAP 1");
+            string state = comp == OutputCompensationEnum.Low ? "0" : "1";
+            WriteString(":OUTP:HCAP " + state);
 
-                if (HasOutput2)
-                {
-                    WriteString(":OUT2:HCAP 1");
-                }
+            if (HasOutput2)
+            {
+                WriteString(":OUTP2:HCAP " + state);
             }
         }
 
@@ -465,11 +477,11 @@ namespace HP663xxCtrl
                 outStateStr = QueryString(":OUTP:STAT?;");
             }
             
-            var outValue1 = QueryDouble(":SOUR:VOLT?; :SOUR:CURR?");
+            var outValue1 = QueryDouble(":SOUR:VOLT?;:SENS:CURR:PROT?");
             var outValue2 = new double[2];
             if (HasOutput2)
             {
-                outValue2 = QueryDouble(":SOUR2:VOLT?; :SOUR2:CURR?");
+                outValue2 = QueryDouble(":SOUR2:VOLT?;:SENS2:CURR:PROT?");
             }
 
             var details = new ProgramDetails()
@@ -488,9 +500,7 @@ namespace HP663xxCtrl
                 swVersion = swVersion
             };
 
-            var currProtRegBitsStr = QueryString(":STAT:QUES:CURR:COND?")[0];
-            var currProtRegBits = ReadHexString(currProtRegBitsStr);
-            details.OCP = (currProtRegBits & 0x1) != 0 || (currProtRegBits & 0x2) != 0;
+            details.OCP = QueryString(":OUTP:PROT:STAT?")[0] == "1";
 
             var voltProtRegBitsStr = QueryString(":STAT:QUES:VOLT:COND?")[0];
             var voltProtRegBits = ReadHexString(voltProtRegBitsStr);
@@ -555,7 +565,7 @@ namespace HP663xxCtrl
             // Setup NPLC
             //
             WriteString($":SENS:{modeString}:NPLC:AUTO 0");
-            WriteString($":SENS:{modeString}:NPLC {nplc}");
+            WriteString($":SENS:{modeString}:NPLC {nplc.ToString(CI)}");
 
             // WriteString(":TRIG:COUN INF");
 
@@ -583,7 +593,7 @@ namespace HP663xxCtrl
                 // Setup measure trigger. 
                 //
                 WriteString($":TRIG{chNum}:SOUR TIM");
-                WriteString($":TRIG{chNum}:TIM {acqInterval}");
+                WriteString($":TRIG{chNum}:TIM {acqInterval.ToString(CI)}");
                 WriteString($":TRIG{chNum}:COUN {numPoints}");
 
                 // Start the measure by trigger it.

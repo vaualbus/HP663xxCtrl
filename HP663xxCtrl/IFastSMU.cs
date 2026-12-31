@@ -121,11 +121,18 @@ namespace HP663xxCtrl {
         bool HasOVP { get; }
         bool HasOutputComp { get; }
 
+        bool HasHighAlwaysComp { get; } // has the "H2" compensation mode
+
+        bool HasAcquisition { get; } // StartMeasure and EndMeasure work
+
         bool HasTwoMeasureChannels { get;  }
 
         int NumOfPresets { get; }
 
         void Reset();
+
+        // Makes the instrument ready for commands again after a failure
+        void Recover();
         void SetOCP(bool enabled);
         void Close(bool goToLocal = true);
         void SetOutputCompensation(OutputCompensationEnum comp);

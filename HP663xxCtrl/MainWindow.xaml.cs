@@ -26,12 +26,13 @@ namespace HP663xxCtrl {
         AcquisitionData AcqDataRecord = null;
         AcquisitionData LogDataRecord = null;
 
-        DisplayState DisplayState = DisplayState.OFF;
+        DisplayState DisplayState = DisplayState.ON; // what the front panel display is now
 
         private OutputEnum OldOutState;
         private OutputEnum SelectedLogChannel;
         private OutputEnum SelectedAcqChannel;
         private bool RestoreStateRequired;
+        private InstrumentState LastState;
 
         private string ElapsedTimeText = "";
 
@@ -209,9 +210,16 @@ namespace HP663xxCtrl {
             ElapsedTimeText = FormatElapsed( elapsedTime );
         }
 
+        // Outputs that were on at the last refresh. Only the worker thread may ask
+        // the instrument, two threads asking at once get each other's answers.
         private OutputEnum GetOutState()
         {
-            return VM.InstWorker.GetOutputState();
+            OutputEnum result = OutputEnum.Output_None;
+            if (LastState.OutputEnabled1)
+                result |= OutputEnum.Output_1;
+            if (LastState.OutputEnabled2)
+                result |= OutputEnum.Output_2;
+            return result;
         }
 
         private void RestoreState()
@@ -312,6 +320,33 @@ namespace HP663xxCtrl {
                 Dispatcher.BeginInvoke((Action)(() => { HandleLogDatapoint(sender2, points); }));
             };
 
+            VM.InstWorker.ErrorOccurred += delegate (object sender2, string text)
+            {
+                Dispatcher.BeginInvoke((Action)(() =>
+                {
+                    ErrorLog.Text = text;
+                    if (DisconnectButton.IsEnabled)
+                    {
+                        RecallProgramButton.IsEnabled = true;
+                        ResetInstrumentButton.IsEnabled = true;
+                        ActivityStatusBarItem.Content = "ERROR";
+                    }
+                }));
+            };
+
+            VM.InstWorker.ErrorsRead += delegate (object sender2, string text)
+            {
+                Dispatcher.BeginInvoke((Action)(() => { ErrorLog.Text = text; }));
+            };
+
+            VM.InstWorker.FirmwareProgress += delegate (object sender2, int percent)
+            {
+                Dispatcher.BeginInvoke((Action)(() =>
+                {
+                    ActivityStatusBarItem.Content = percent < 100 ? $"READING FIRMWARE {percent} %" : "IDLE";
+                }));
+            };
+
             VM.InstWorker.StateChanged += delegate (object sender2, InstrumentWorker.StateEventData eventData)
             {
                 Dispatcher.BeginInvoke((Action)(() =>
@@ -327,7 +362,7 @@ namespace HP663xxCtrl {
 
                             ConnectionStatusBarItem.Content = "CONNECTED";
                             ActivityStatusBarItem.Content = "IDLE";
-                            AcquireButton.IsEnabled = true;
+                            AcquireButton.IsEnabled = eventData.HasAcquisition;
                             ApplyProgramButton.IsEnabled = true;
                             StopAcquireButton.IsEnabled = false;
                             ClearProtectionButton.IsEnabled = true;
@@ -349,9 +384,9 @@ namespace HP663xxCtrl {
                             SendText_Btn.IsEnabled = true;
                             GetErrors.IsEnabled = true;
 
-                            AcqDVMRadioButton.IsEnabled = eventData.HasDVM;
                             LogDVMRadioButton.IsEnabled = eventData.HasDVM;
                             OutCompMode.IsEnabled = eventData.HasOutputCompensation;
+                            HighAlwaysItem.IsEnabled = eventData.HasHighAlwaysComp;
 
                             VM.HasChannel2 = eventData.HasSeprateEnableChannels;
 
@@ -364,10 +399,16 @@ namespace HP663xxCtrl {
                             currentColorIdx = 0;
 
                             // Given the intrument type, populate the number of program present. 
-                            for ( int idx = 0; idx < eventData.NumOfPresetPrograms; ++idx )
+                            // This also runs after every measurement: only fill the list when it changes.
+                            if (InstrumentProgramsList.Items.Count != eventData.NumOfPresetPrograms)
                             {
-                                var elemStr = (idx + 1).ToString();
-                                InstrumentProgramsList.Items.Add(elemStr);
+                                InstrumentProgramsList.Items.Clear();
+                                for ( int idx = 0; idx < eventData.NumOfPresetPrograms; ++idx )
+                                {
+                                    var elemStr = (idx + 1).ToString();
+                                    InstrumentProgramsList.Items.Add(elemStr);
+                                }
+                                InstrumentProgramsList.SelectedIndex = 0;
                             }
 
                             if (RestoreStateRequired)
@@ -440,7 +481,6 @@ namespace HP663xxCtrl {
                             SaveLogDataButton.IsEnabled = false;
                             ModelStatusBarItem.Content = "-----";
                             AddressComboBox.IsEnabled = true;
-                            VM.InstWorker.InstrumentIsConnected = false;
                             OutCompMode.IsEnabled = false;
                             SaveProgramButton.IsEnabled = false;
                             RecallProgramButton.IsEnabled = false;
@@ -489,6 +529,7 @@ namespace HP663xxCtrl {
 
         private void UpdateStateLabels(object sender, InstrumentState state)
         {
+            LastState = state;
             NumberFormatInfo nfi = (NumberFormatInfo)CultureInfo.CurrentCulture.NumberFormat.Clone();
             nfi.NumberNegativePattern = 1;
             Ch1VLabel.Text = state.V.ToString("N3", nfi).PadLeft(7) + " V";
@@ -543,7 +584,6 @@ namespace HP663xxCtrl {
 
             var curveColor = CurveColors[currentColorIdx++ % (CurveColors.Length)];
 
-            zgc.GraphPane.YAxis.Title.Text = "Current"; // TODO Handle voltages
             double[] xlist = Enumerable.Range(AcqDataRecord.AcqDetails.SampleOffset, result.Data[0].Length).Select(x => (double)((x) * result.TimeInterval)).ToArray();
             for (int i = 0; i < result.Data.Length; i++) {
                 zgc.GraphPane.AddCurve("Acq" + (zgc.GraphPane.CurveList.Count).ToString(),
@@ -594,6 +634,10 @@ namespace HP663xxCtrl {
                  if(details.I1Range ==  ((Current)CurrentRangeComboBox.Items[i]).I)
                      CurrentRangeComboBox.SelectedIndex = i;
             }
+
+            RecallProgramButton.IsEnabled = true;
+            ResetInstrumentButton.IsEnabled = true;
+            ActivityStatusBarItem.Content = "IDLE";
 
             switch (details.Detector) {
                 case CurrentDetectorEnum.DC: ACDCDetectorComboBox.SelectedIndex = 0; break;
@@ -698,11 +742,10 @@ namespace HP663xxCtrl {
 
         private void StopLoggingButton_Click(object sender, RoutedEventArgs e) {
             StopLoggingButton.IsEnabled = false;
-            VM.InstWorker.StopAcquireRequested = true;
             RestoreStateRequired = true;
-            SaveLogDataButton.IsEnabled = true;
-            LogButton.IsEnabled = true;
             VM.InstWorker.CurrentSelectedChannel = GetSelectedChannel();
+            VM.InstWorker.StopAcquireRequested = true;
+            SaveLogDataButton.IsEnabled = true;
             currentColorIdx = 0;
         }
 
@@ -788,10 +831,9 @@ namespace HP663xxCtrl {
 
         private void StopAcquireButton_Click(object sender, RoutedEventArgs e) {
             StopAcquireButton.IsEnabled = false;
-            VM.InstWorker.RequestRestoreOutState(GetSelectedChannel());
-            VM.InstWorker.StopAcquireRequested = true;
-
             RestoreStateRequired = true;
+            VM.InstWorker.CurrentSelectedChannel = GetSelectedChannel();
+            VM.InstWorker.StopAcquireRequested = true;
         }
 
         private void SaveLogDataButton_Click(object sender, RoutedEventArgs e)
@@ -964,11 +1006,13 @@ namespace HP663xxCtrl {
         }
 
         private void LoggerCurveCheckBox_Checked(object sender, RoutedEventArgs e) {
-            if (ZedgraphLoggingMode && zgc.GraphPane.CurveList.Count == 4) {
+            if (ZedgraphLoggingMode && zgc.GraphPane.CurveList.Count == 6) {
                 zgc.GraphPane.CurveList[0].IsVisible = LoggerMinCheckBox.IsChecked.Value;
                 zgc.GraphPane.CurveList[1].IsVisible = LoggerMeanCheckBox.IsChecked.Value;
                 zgc.GraphPane.CurveList[2].IsVisible = LoggerMaxCheckBox.IsChecked.Value;
                 zgc.GraphPane.CurveList[3].IsVisible = LoggerRMSCheckBox.IsChecked.Value;
+                zgc.GraphPane.CurveList[4].IsVisible = LoggerLowCheckBox.IsChecked.Value;
+                zgc.GraphPane.CurveList[5].IsVisible = LoggerHighCheckBox.IsChecked.Value;
                 zgc.Invalidate();
             }
 
@@ -1040,18 +1084,16 @@ namespace HP663xxCtrl {
         {
             if (VM.InstWorker != null)
             {
-                //
-                // If we disable the display set the btn text to on.
-                //
+                // The button says what the next click does.
                 if (DisplayState == DisplayState.ON)
                 {
-                    DisableDisplay_Btn.Content = "Off";
                     DisplayState = DisplayState.OFF;
+                    DisableDisplay_Btn.Content = "On";
                 }
                 else
                 {
-                    DisableDisplay_Btn.Content = "On";
                     DisplayState = DisplayState.ON;
+                    DisableDisplay_Btn.Content = "Off";
                 }
 
                 UpdateLayout();
@@ -1064,14 +1106,12 @@ namespace HP663xxCtrl {
         {
             if (VM.InstWorker != null)
             {
-                string errorStr = VM.InstWorker.GetErrorString();
-                ErrorLog.Text = errorStr;
-
-                UpdateLayout();
+                ErrorLog.Text = "Reading...";
+                VM.InstWorker.RequestErrors();
             }
         }
 
-        private async void RecallProgramButton_Click(object sender, RoutedEventArgs e)
+        private void RecallProgramButton_Click(object sender, RoutedEventArgs e)
         {
             if (InstrumentProgramsList.SelectedItem != null)
             {
@@ -1080,22 +1120,9 @@ namespace HP663xxCtrl {
 
                 VM.InstWorker.ExecuteProgramOp(ProgramOpType.Program_Op_Recall, programID);
 
+                // Both go back when the settings have been read again.
                 RecallProgramButton.IsEnabled = false;
                 ActivityStatusBarItem.Content = "RECALLING PROGRAM...";
-                try
-                {
-                    // We need to wait for the instrument to set-up the settings. Use a
-                    // non-blocking delay so the UI thread stays responsive while waiting.
-                    await Task.Delay(500);
-
-                    // Refresh the program details.
-                    VM.InstWorker.RefreshProgramDetails();
-                }
-                finally
-                {
-                    RecallProgramButton.IsEnabled = true;
-                    ActivityStatusBarItem.Content = "IDLE";
-                }
             }
         }
 
@@ -1110,26 +1137,13 @@ namespace HP663xxCtrl {
             }
         }
 
-        private async void ResetIntruementButton_Click(object sender, RoutedEventArgs e)
+        private void ResetIntruementButton_Click(object sender, RoutedEventArgs e)
         {
             VM.InstWorker.ExecuteResetInstrument();
 
+            // Both go back when the settings have been read again.
             ResetInstrumentButton.IsEnabled = false;
             ActivityStatusBarItem.Content = "RESETTING INSTRUMENT...";
-            try
-            {
-                // We need to wait for the instrument to set-up the settings. Use a
-                // non-blocking delay so the UI thread stays responsive while waiting.
-                await Task.Delay(500);
-
-                // Refresh the program details.
-                VM.InstWorker.RefreshProgramDetails();
-            }
-            finally
-            {
-                ResetInstrumentButton.IsEnabled = true;
-                ActivityStatusBarItem.Content = "IDLE";
-            }
         }
     }
 }

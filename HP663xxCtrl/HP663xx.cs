@@ -98,6 +98,17 @@ namespace HP663xxCtrl
 
         public bool HasTwoMeasureChannels { get; private set; }
 
+        // The 66319/66321 have LLOCAL/HREMOTE... modes instead of LOW/HIGH/H2,
+        // and only accept LOW and HIGH for compatibility.
+        public bool HasHighAlwaysComp { get; private set; }
+
+        public bool HasAcquisition { get { return true; } }
+
+        // Shortest data log period that does not overrun the instrument buffer,
+        // the minimum of the Agilent 14565 software.
+        private const double MinDLogPeriod = 0.0050076;
+        private int DLogErrors;
+
         //
         // PRIVATE METHODS
         //
@@ -295,26 +306,44 @@ namespace HP663xxCtrl
 
                 default:
                 {
-                    WriteString("FORMAT REAL");
-                    WriteString("FORMat:BORDer NORMAL");
-                    WriteString("SENSe:PROTection:STAT ON");
-
                     HasOutputComp = true;
+                    HasHighAlwaysComp = CurrentModel == Models.Model_66309B || CurrentModel == Models.Model_66309D ||
+                                        CurrentModel == Models.Model_66311B || CurrentModel == Models.Model_66311D;
                     HasOutput2 = (CurrentModel == Models.Model_66309B || CurrentModel == Models.Model_66309D) ||
                                  (CurrentModel == Models.Model_66319B || CurrentModel == Models.Model_66319D);
                     HasTwoMeasureChannels = false;
 
-                    if (HasOutput2)
-                    {
-                        //
-                        // Set coupled mode to disable to control output 1 and two separatly
-                        //
-                        WriteString("INST:COUP:OUTP:STAT NONE");
-                    }
+                    WriteString("SENSe:PROTection:STAT ON");
                 }
                 break;
             }
+            SetupSession();
         }
+
+        // Settings this program depends on. *RST and *RCL change them, so they are
+        // sent again after both.
+        private void SetupSession()
+        {
+            // FORMAT is not supported in these instruments.
+            if (CurrentModel != Models.Model_66312A && CurrentModel != Models.Model_66332A)
+            {
+                WriteString("FORMAT REAL");
+                WriteString("FORMat:BORDer NORMAL");
+            }
+
+            // Uncouple the outputs, to control output 1 and 2 separately
+            if (HasOutput2)
+            {
+                WriteString("INST:COUP:OUTP:STAT NONE");
+            }
+        }
+
+        public void Recover()
+        {
+            dev.Clear();
+            WriteString("ABORT");
+        }
+
         public void Reset()
         {
             WriteString("*RST");
@@ -322,11 +351,11 @@ namespace HP663xxCtrl
             WriteString("STAT:PRES");
             WriteString("*SRE 0");
             WriteString("*ESE 0");
-
-            if ( HasOutput2 )
+            if (HasOutputComp)
             {
-                WriteString("INST:COUP:OUTP:STAT NONE");
+                WriteString("SENSe:PROTection:STAT ON");
             }
+            SetupSession();
         }
 
         public void SetCurrentRange(double range) 
@@ -432,6 +461,11 @@ namespace HP663xxCtrl
                 ret.V2 = QuerySingleDouble("MEAS:VOLT2?");
                 ret.I2 = QuerySingleDouble("MEAS:CURR2?");
             }
+            else
+            {
+                ret.V2 = double.NaN;
+                ret.I2 = double.NaN;
+            }
 
             // Measure DVM data
             if (measureDVM && HasDVM)
@@ -495,8 +529,18 @@ namespace HP663xxCtrl
                 w,w+1,w+2,w+3));
 
             string s = ReadString();
-            var parts = s.Split(new char[] { ';' }).Select(x => x.Trim().Substring(2));
-            return parts.Select(x => UInt32.Parse(x, System.Globalization.NumberStyles.HexNumber)).ToArray();
+            var parts = s.Trim().Split(new char[] { ';' });
+            if (parts.Length != 4)
+            {
+                throw new FormatException("4 words expected, received \"" + s.Trim() + "\"");
+            }
+
+            UInt32[] words = new UInt32[4];
+            for (int i = 0; i < 4; i++)
+            {
+                words[i] = UInt32.Parse(parts[i].Trim().Substring(2), NumberStyles.HexNumber, CI);
+            }
+            return words;
         }
 
         public void StartLogging(OutputEnum channel, SenseModeEnum mode, double interval) 
@@ -527,12 +571,17 @@ namespace HP663xxCtrl
                 // Less than about 3 ms causes nearly immediate buffer overruns
                 // Less than about 5 ms causes eventual buffer overruns.
 
-                WriteString(String.Format(
+                if (!(interval > 0))
+                {
+                    interval = MinDLogPeriod; // nothing typed
+                }
+
+                WriteString(String.Format(CI,
                     "CONF:DLOG {0},{1},{2},{3},1024,IMM",
                     modeString, currRange, detector, interval));
 
                 var dlogConfReadback = QueryString("CONF:DLOG?");
-                DLogPeriod = double.Parse(dlogConfReadback[3]);
+                DLogPeriod = double.Parse(dlogConfReadback[3], CI);
                 WriteString("INIT:NAME DLOG");
                 WriteString("TRIG:ACQ");
                 Query("*ESR?");
@@ -544,8 +593,8 @@ namespace HP663xxCtrl
 
                 // Immediate always has a trigger count of 1
                 WriteString("SENSe:FUNCtion \"" + modeString + "\"");
-                WriteString("SENSe:SWEEP:POINTS " + numPoints.ToString(CI) + "; " +
-                    "SENSe:SWEep:TINT " + AcqInterval.ToString(CI) + ";" +
+                WriteString("SENSe:SWEEP:POINTS " + numPoints.ToString(CI) + ";" +
+                    "TINTerval " + AcqInterval.ToString(CI) + ";" +
                     "OFFSET:POINTS " + triggerOffset.ToString(CI));
                 WriteString("TRIG:ACQ:SOURCE BUS");
                 WriteString("ABORT;*WAI");
@@ -558,6 +607,7 @@ namespace HP663xxCtrl
             LoggingStopwatch.Start();
             DLogLostTime = 0;
             DLogInOverrun = false;
+            DLogErrors = 0;
         }
 
         public LoggerDatapoint[] EndLogging(OutputEnum channel, SenseModeEnum mode) 
@@ -632,12 +682,18 @@ namespace HP663xxCtrl
                         DLogLastSW = swTime;
                     }
 
-                    var result = retList.ToArray();
-                    return result;
+                    DLogErrors = 0;
+                    return retList.ToArray();
                 } 
                 catch (Exception ex)
                 {
+                    // One bad block is not the end of the log, but several in a row are.
                     Debug.WriteLine(ex.ToString());
+                    DLogErrors++;
+                    if (DLogErrors >= 5)
+                    {
+                        throw;
+                    }
                     return new LoggerDatapoint[] { }; 
                 }
             }
@@ -669,7 +725,7 @@ namespace HP663xxCtrl
 
                 case SenseModeEnum.DVM:
                 {
-                    parts = QueryDouble("MEAS:DVM?:FETCH:VOLT:ACDC?");
+                    parts = QueryDouble("MEAS:DVM?;:FETCH:DVM:ACDC?");
                     ret.Mean = parts[0];
                     ret.RMS = parts[1];
                     // Min/Max/Low/High aren't provided by the DVM query; NaN means "not measured".
@@ -708,14 +764,14 @@ namespace HP663xxCtrl
             }
 
             string modeString;
-            if (mode == SenseModeEnum.DVM && !HasDVM)
+            if (mode == SenseModeEnum.DVM)
             {
-                throw new Exception();
+                // The DVM only returns averages, there is no array to read.
+                throw new NotSupportedException("The DVM cannot capture a waveform, use Logging instead.");
             }
 
             switch (mode)
             {
-                case SenseModeEnum.DVM:     { modeString = "DVM"; } break;
                 case SenseModeEnum.CURRENT: { modeString = "CURR"; } break;
                 case SenseModeEnum.VOLTAGE: { modeString = "VOLT"; } break;
                 default: { throw new InvalidOperationException("Unknown transient measurement mode"); }
@@ -745,13 +801,6 @@ namespace HP663xxCtrl
                 interval = 31200;
             }
 
-            /* DVM has fixed num of points and interval. */
-            if (modeString == "DVM")
-            {
-                interval = 15.6e-6;
-                numPoints = 2046;
-            }
-                  
             WriteString(
                 "SENSe:SWEEP:POINTS " + numPoints.ToString(CI) + "; " +
                 "TINTerval " + interval.ToString(CI) + ";" +
@@ -803,6 +852,7 @@ namespace HP663xxCtrl
                 case ProgramOpType.Program_Op_Recall:
                 {
                     WriteString($"*RCL {programID}");
+                    SetupSession();
                 }
                 break;
 
@@ -817,41 +867,16 @@ namespace HP663xxCtrl
             res.Mode = mode;
             res.Data = new double[triggerCount][];
 
-            bool isDVM_measureFetched = false;
-            switch (mode)
-            {
-                case SenseModeEnum.DVM:
-                { isDVM_measureFetched = true; } break;
-                case SenseModeEnum.VOLTAGE:
-                { WriteString("FETCH:ARRay:VOLTage?"); } break;
-                case SenseModeEnum.CURRENT:
-                { WriteString("FETCH:ARRay:CURRent?"); } break;
-                default: 
-                { } break;
-            }
+            WriteString(mode == SenseModeEnum.VOLTAGE ? "FETCH:ARRay:VOLTage?" : "FETCH:ARRay:CURRent?");
 
-            float[] data = null;
-            if ( isDVM_measureFetched )
+            float[] data;
+            if ( CurrentModel == Models.Model_66312A || CurrentModel == Models.Model_66332A )
             {
-                int sampleCount = 2048;
-                data = new float[sampleCount];
-
-                for (int i = 0; i < sampleCount; i++)
-                {
-                    WriteString("FETCH:DVM:ACDC?");
-                    data[i] = (float)dev.FormattedIO.ReadDouble();
-                }
+                data = dev.FormattedIO.ReadLineListOfSingle();
             }
             else
             {
-                if ( CurrentModel == Models.Model_66312A || CurrentModel == Models.Model_66332A )
-                {
-                    data = dev.FormattedIO.ReadLineListOfSingle();
-                }
-                else
-                {
-                    data = dev.FormattedIO.ReadBinaryBlockOfSingle();
-                }
+                data = dev.FormattedIO.ReadBinaryBlockOfSingle();
             }
 
             int numPoints = data.Length / triggerCount;
@@ -865,22 +890,7 @@ namespace HP663xxCtrl
             }
 
             // Might be rounded, so return the actual value, not the requested value
-            try
-            {
-                res.TimeInterval = double.Parse(Query("SENSE:SWEEP:TINT?"), CI);
-            }
-            catch
-            {
-                // If we fail try parsing float instead.
-                try
-                {
-                    res.TimeInterval = (double) float.Parse(Query("SENSE:SWEEP:TINT?"), CI);
-                }
-                catch
-                {
-                    res.TimeInterval = 0;
-                }
-            }
+            res.TimeInterval = double.Parse(Query("SENSE:SWEEP:TINT?"), CI);
 
             // Read the current INSTR state, so we can update UI.
             res.InstrState = ReadState( HasOutput2, HasDVM);
@@ -992,11 +1002,11 @@ namespace HP663xxCtrl
             switch (state)
             {
                 case DisplayState.ON:
-                    WriteString("DISP:STATE OFF");
+                    WriteString("DISP:STATE ON");
                     break;
 
                 case DisplayState.OFF:
-                    WriteString("DISP:STATE ON");
+                    WriteString("DISP:STATE OFF");
                     break;
             }
         }

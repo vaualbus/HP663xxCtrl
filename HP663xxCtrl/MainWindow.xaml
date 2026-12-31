@@ -461,7 +461,7 @@
                     <ComboBox Name="OutCompMode" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" AllowDrop="True" SelectedIndex="0" SelectionChanged="OutCompMode_SelectionChanged" >
                       <ComboBoxItem Tag="Low"   Content="Low" />
                       <ComboBoxItem Tag="High"  Content="High" />
-                      <ComboBoxItem Tag="High_Always"  Content="High Always" />
+                      <ComboBoxItem x:Name="HighAlwaysItem" Tag="High_Always"  Content="High Always" />
                     </ComboBox>
                 </Grid>
             </GroupBox>
@@ -527,11 +527,8 @@
                         <RowDefinition Height="auto"/>
                         <RowDefinition Height="auto"/>
                     </Grid.RowDefinitions>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="ErrorLog" Text="None" Grid.Row="1" Grid.Column="0" Width="auto" Margin="10,0,-222,0" />
-                    <Button x:Name="GetErrors" Content="Get Errors" Grid.Row="0" Grid.Column="0" Width="auto" Margin="10,0,-222,0" Click="GetErrors_Click"/>
+                    <TextBlock x:Name="ErrorLog" Text="None" Grid.Row="1" Grid.Column="0" TextWrapping="Wrap" Margin="10,4,10,0" />
+                    <Button x:Name="GetErrors" Content="Get Errors" Grid.Row="0" Grid.Column="0" Margin="10,0,10,0" Click="GetErrors_Click"/>
                 </Grid>
             </GroupBox>
         </StackPanel>
@@ -559,7 +556,8 @@
                             <StackPanel Grid.ColumnSpan="3" Orientation="Horizontal">
                                 <RadioButton GroupName="AcqSenseMode" x:Name="AcqVoltageRadioButton"  Tag="V" Content="Voltage "/>
                                 <RadioButton GroupName="AcqSenseMode" x:Name="AcqCurrentRadioButton" Tag="I" Content="Current " IsChecked="True"/>
-                                <RadioButton GroupName="AcqSenseMode" x:Name="AcqDVMRadioButton" Tag="DVM" Content="DVM " IsEnabled="False" />
+                                <RadioButton GroupName="AcqSenseMode" x:Name="AcqDVMRadioButton" Tag="DVM" Content="DVM " IsEnabled="False"
+                                             ToolTip="The DVM only returns averages, use Logging for it" ToolTipService.ShowOnDisabled="True"/>
                             </StackPanel>
 
                             <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" Grid.Row="1">

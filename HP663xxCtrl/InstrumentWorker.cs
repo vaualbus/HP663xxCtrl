@@ -26,10 +26,11 @@ namespace HP663xxCtrl
             ClearDisplay,
             SetDisplayState,
             SetMeasureWindow,
-            RestoreOutState,
             SetOutputComp,
             ProgramOp,
-            ResetInstrument
+            ResetInstrument,
+            ReadProgramDetails,
+            GetErrors
         }
         private struct Command
         {
@@ -72,6 +73,8 @@ namespace HP663xxCtrl
             public bool HasTwoMeasureChannels;
             public bool HasSeprateEnableChannels;
             public int  NumOfPresetPrograms;
+            public bool HasHighAlwaysComp;
+            public bool HasAcquisition;
         }
 
         //
@@ -86,6 +89,9 @@ namespace HP663xxCtrl
         private bool HasSeprateEnableChannels = false;
         private DateTime LastRefresh;
         private ProgramDetails LastProgramDetails;
+
+        // The connection is given up after this many failures in a row.
+        private const int MaxFailures = 3;
 
         //
         // Public Fields
@@ -102,6 +108,9 @@ namespace HP663xxCtrl
         public event EventHandler<StateEventData> StateChanged;
         public event EventHandler<ProgramDetails> ProgramDetailsReadback;
         public event EventHandler<LoggerDatapoint[]> LogerDatapointAcquired;
+        public event EventHandler<string> ErrorOccurred;  // something failed, text for the user
+        public event EventHandler<string> ErrorsRead;     // answer to RequestErrors
+        public event EventHandler<int> FirmwareProgress;  // percent
         public string VisaAddress { get; private set; }
 
         public int NumOfPresetPrograms;
@@ -120,11 +129,14 @@ namespace HP663xxCtrl
                 HasOutputCompensation = HasOutputCompensation,
                 HasTwoMeasureChannels = HasTwoMeasureChannels,
                 HasSeprateEnableChannels = HasSeprateEnableChannels,
-                NumOfPresetPrograms = NumOfPresetPrograms
+                NumOfPresetPrograms = NumOfPresetPrograms,
+                HasHighAlwaysComp = dev != null && dev.HasHighAlwaysComp,
+                HasAcquisition = dev != null && dev.HasAcquisition
             };
         }
 
-        public void RefreshDisplay()
+        // Only the worker thread may talk to the instrument.
+        private void RefreshDisplay()
         {
             var state = dev.ReadState();
             if (NewState != null)
@@ -137,25 +149,61 @@ namespace HP663xxCtrl
             LastProgramDetails.I1Range = range;
         }
 
+        // Saves the program memory of the instrument: 64K words of 32 bits, low byte
+        // first. The processor is a TMS320C3x DSP, so PEEK addresses count words.
         private void DoDLFirmware(string filename)
         {
-            try
+            const uint words = 0x10000;
+            HP663xx hp = dev as HP663xx;
+            if (hp == null)
             {
-                using (BinaryWriter bw = new BinaryWriter(File.Open(filename, FileMode.Create)))
+                throw new NotSupportedException("Firmware download only works on HP/Agilent 663xx supplies.");
+            }
+
+            byte[] image = new byte[words * 4];
+            int lastPercent = -1;
+            for (uint address = 0; address < words; address += 4)
+            {
+                if (StopRequested)
                 {
-                    for (uint i = 0; i <= 0xFFFF && !StopAcquireRequested; i += 4)
+                    return; // nothing is saved: half a dump looks like a good one
+                }
+
+                uint[] block = ReadFirmwareBlock(hp, address);
+                for (int i = 0; i < 4; i++)
+                {
+                    BitConverter.GetBytes(block[i]).CopyTo(image, (address + i) * 4);
+                }
+
+                int percent = (int)((address + 4) * 100 / words);
+                if (percent != lastPercent && FirmwareProgress != null)
+                {
+                    FirmwareProgress(this, percent);
+                }
+                lastPercent = percent;
+            }
+            File.WriteAllBytes(filename, image);
+        }
+
+        private uint[] ReadFirmwareBlock(HP663xx hp, uint address)
+        {
+            for (int attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    return hp.GetFirmwareWord(address);
+                }
+                catch (Exception ex)
+                {
+                    if (attempt == 3)
                     {
-                        var x = ((HP663xx)dev).GetFirmwareWord(i);
-                        foreach (var w in x)
-                            bw.Write(w);
+                        throw new IOException("Firmware download failed at address " + address.ToString("X4") + ": " + ex.Message, ex);
                     }
+                    dev.Recover();
                 }
             }
-            catch
-            {
-                // mostly IO exceptions
-            }
         }
+
         private void DoClearProtection()
         {
             dev.ClearProtection();
@@ -281,11 +329,7 @@ namespace HP663xxCtrl
                 if (StopAcquireRequested || StopRequested)
                 {
                     dev.AbortMeasurement();
-                    if (StateChanged != null)
-                    {
-                        StateChanged(this, GetStateData(StateEnum.Connected));
-                    }
-                    return;
+                    break;
                 }
 
                 var data = dev.EndMeasure(channel: arg.SelectedChannel, mode: arg.SenseMode, triggerCount: count);
@@ -297,6 +341,24 @@ namespace HP663xxCtrl
                 remaining -= count;
             }
 
+            RestoreOutput();
+            MeasurementEnded();
+        }
+
+        // Some instruments switch the output on to measure: put it back.
+        private void RestoreOutput()
+        {
+            if (CurrentSelectedChannel != OutputEnum.Output_None)
+            {
+                dev.RestoreOutState(CurrentSelectedChannel);
+                CurrentSelectedChannel = OutputEnum.Output_None;
+            }
+        }
+
+        private void MeasurementEnded()
+        {
+            // Clear the request here, or the next command that checks it would do nothing.
+            StopAcquireRequested = false;
             if (StateChanged != null)
             {
                 StateChanged(this, GetStateData(StateEnum.Connected));
@@ -312,25 +374,8 @@ namespace HP663xxCtrl
 
             dev.StartLogging(channel, mode, interval);
 
-            var hasExitLoop = false;
-            while (true)
+            while (!StopRequested && !StopAcquireRequested)
             {
-                if (StopRequested || StopAcquireRequested)
-                {
-                    hasExitLoop = true;
-                    break;
-                }
-
-                if (StopAcquireRequested || StopRequested)
-                {
-                    dev.AbortMeasurement();
-                    if (StateChanged != null)
-                    {
-                        StateChanged(this, GetStateData(StateEnum.Connected));
-                    }
-                    return;
-                }
-
                 var data = dev.EndLogging(channel, mode);
                 if (LogerDatapointAcquired != null && data.Length > 0)
                 {
@@ -340,27 +385,16 @@ namespace HP663xxCtrl
                 }
             }
 
-            if (hasExitLoop)
-            {
-                if (StateChanged != null)
-                {
-                    StateChanged(this, GetStateData(StateEnum.StopMeasuring));
-                }
-
-                if (dev != null)
-                {
-                    if (CurrentSelectedChannel != OutputEnum.Output_None)
-                    {
-                        dev.RestoreOutState(CurrentSelectedChannel);
-                        CurrentSelectedChannel = OutputEnum.Output_None;
-                    }
-                }
-            }
-
             if (StateChanged != null)
             {
-                StateChanged(this, GetStateData(StateEnum.Connected));
+                StateChanged(this, GetStateData(StateEnum.StopMeasuring));
             }
+
+            // The instrument keeps logging by itself until it is told to stop.
+            dev.AbortMeasurement();
+
+            RestoreOutput();
+            MeasurementEnded();
         }
 
         //
@@ -398,11 +432,6 @@ namespace HP663xxCtrl
         }
         public void RequestDLFirmware(string filename) 
         {
-            if (StopAcquireRequested == true)
-            {
-                return;
-            }
-            
             EventQueue.Add(new Command() 
             {
                 cmd = CommandEnum.DLFirmware,
@@ -441,21 +470,6 @@ namespace HP663xxCtrl
         public void RequestShutdown() 
         {
             StopRequested = true;
-        }
-
-        public void RequestRestoreOutState(OutputEnum selectedChannel)
-        {
-            EventQueue.Add(new Command()
-            {
-                cmd = CommandEnum.RestoreOutState,
-                arg1 = selectedChannel
-            });
-
-            //
-            // Refresh the display labels so we see which channel is 
-            // enabled.
-            //
-            RefreshDisplay();
         }
 
         public void RequestACDCDetector(CurrentDetectorEnum detector) 
@@ -527,35 +541,29 @@ namespace HP663xxCtrl
             });
         }
 
-        public OutputEnum GetOutputState()
+        public void RequestErrors()
         {
-            OutputEnum result = OutputEnum.Output_None;
-            if (dev != null)
-            {
-                result = dev.GetOutputState();
-            }
-
-            return result;
+            EventQueue.Add(new Command() { cmd = CommandEnum.GetErrors });
         }
 
-        public string GetErrorString()
+        public void RequestProgramDetails()
         {
-            if (dev != null)
-            {
-                return dev.GetSystemErrorStr();
-            }
-            else
-            {
-                return "";
-            }
+            EventQueue.Add(new Command() { cmd = CommandEnum.ReadProgramDetails });
+        }
+
+        internal virtual IMessageBasedSession OpenSession()
+        {
+            return (IMessageBasedSession)GlobalResourceManager.Open(VisaAddress, AccessModes.None, 1000);
         }
 
         public void ThreadMain()
         {
             // have to open the device to find the ID 
+            IMessageBasedSession visaDev = null;
+            string connectError = "";
             try
             {
-                IMessageBasedSession visaDev = (IMessageBasedSession)GlobalResourceManager.Open(VisaAddress, AccessModes.None, 1000);
+                visaDev = OpenSession();
                 visaDev.Clear();
 
 
@@ -595,8 +603,12 @@ namespace HP663xxCtrl
                     throw new Exception("Cannot create isntrument!");
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                // Release the port, or the next attempt finds it busy.
+                try { if (visaDev != null) visaDev.Dispose(); } catch { }
+                connectError = ex.Message;
+
                 // Cannot connect to instruments.
                 Debug.WriteLine($"ERROR: Cannot connect to instruments: {VisaAddress}!");
 
@@ -608,100 +620,24 @@ namespace HP663xxCtrl
                     HasSeprateEnableChannels = false;
                     StateChanged(this, GetStateData(StateEnum.ConnectionFailed));
                 }
+                ReportError(connectError);
             }
 
             // Send init state 
             if (InstrumentIsConnected)
             {
+                // First thing to do, before anything the user can ask for.
+                RequestProgramDetails();
+
                 if (StateChanged != null)
                 {
                     StateChanged(this, GetStateData(StateEnum.Connected));
                 }
 
-                RefreshProgramDetails();
+                RunCommands();
 
-                RefreshDisplay();
-                LastRefresh = DateTime.Now;
-
-                while (!StopRequested)
-                {
-                    Command cmd;
-                    int timeout = (int)LastRefresh.AddMilliseconds(refreshDelay_ms).Subtract(DateTime.Now).TotalMilliseconds;
-                    while (EventQueue.TryTake(out cmd, timeout < 10 ? 30 : timeout))
-                    {
-                        switch (cmd.cmd)
-                        {
-                            case CommandEnum.IRange:
-                                DoSetCurrentRange((double)cmd.arg1);
-                                break;
-                            case CommandEnum.Acquire:
-                                DoMeasure((AcquireDetails)cmd.arg1);
-                                break;
-                            case CommandEnum.Log:
-                                var args = (object[])cmd.arg1;
-                                DoLog((OutputEnum)args[0], (SenseModeEnum)args[1], (double)args[2]);
-                                break;
-                            case CommandEnum.Program:
-                                DoProgram((ProgramDetails)cmd.arg1);
-                                break;
-                            case CommandEnum.ClearProtection:
-                                DoClearProtection();
-                                break;
-                            case CommandEnum.SetACDCDetector:
-                                DoACDCDetector((CurrentDetectorEnum)cmd.arg1);
-                                break;
-                            case CommandEnum.DLFirmware:
-                                DoDLFirmware((string)cmd.arg1);
-                                break;
-
-                            case CommandEnum.SendTextToDisplay:
-                                dev.SetDisplayText((string)cmd.arg1);
-                                break;
-
-                            case CommandEnum.ClearDisplay:
-                                dev.SetDisplayText("", true);
-                                break;
-
-                            case CommandEnum.SetDisplayState:
-                                dev.SetDisplayState((DisplayState)cmd.arg1);
-                                break;
-
-                            case CommandEnum.RestoreOutState:
-                                dev.RestoreOutState((OutputEnum)cmd.arg1);
-                                break;
-
-                            case CommandEnum.SetMeasureWindow:
-                                ((HP663xx)dev).SetMeasureWindowType((MeasWindowType)cmd.arg1);
-                                break;
-
-                            case CommandEnum.SetOutputComp:
-                                dev.SetOutputCompensation((OutputCompensationEnum)cmd.arg1);
-                                break;
-
-                            case CommandEnum.ResetInstrument:
-                                dev.Reset();
-                                break;
-
-                            case CommandEnum.ProgramOp:
-                                dev.ProgramOp((ProgramOpType) cmd.arg1, (int) cmd.arg2);
-                                break;
-
-                            default:
-                                throw new Exception("Unhandled command in InstrumentWorker");
-                        }
-                    }
-                    RefreshDisplay();
-                    LastRefresh = DateTime.Now;
-                }
-
-                try
-                {
-                    EventQueue.Dispose();
-                    EventQueue = null;
-                }
-                catch { }
-
-                dev.Close();
+                try { dev.Close(); } catch (Exception ex) { ReportError(ex.Message); }
+                InstrumentIsConnected = false;
             }
 
             if (StateChanged != null)
@@ -714,16 +650,141 @@ namespace HP663xxCtrl
                 WorkerDone.Invoke(this, null);
             }
         }   
-        public void RefreshProgramDetails()
+
+        // Runs commands and refreshes the readings until shutdown is requested or
+        // the instrument stops answering.
+        private void RunCommands()
         {
-            if (InstrumentIsConnected)
+            int failures = 0;
+            while (!StopRequested && failures < MaxFailures)
             {
-                if (ProgramDetailsReadback != null)
+                CommandEnum? running = null;
+                try
                 {
-                    ProgramDetails progDetails = dev.ReadProgramDetails();
-                    LastProgramDetails = progDetails;
-                    ProgramDetailsReadback(this, LastProgramDetails);
+                    Command cmd;
+                    int timeout = (int)LastRefresh.AddMilliseconds(refreshDelay_ms).Subtract(DateTime.Now).TotalMilliseconds;
+                    while (!StopRequested && EventQueue.TryTake(out cmd, timeout < 10 ? 30 : timeout))
+                    {
+                        running = cmd.cmd;
+                        Execute(cmd);
+                        running = null;
+                    }
+                    if (!StopRequested)
+                    {
+                        RefreshDisplay();
+                    }
+                    failures = 0;
                 }
+                catch (Exception ex)
+                {
+                    ReportError((running.HasValue ? running.Value.ToString() : "Refresh") + ": " + ex.Message);
+
+                    // "Not supported" and file errors say nothing about the connection.
+                    if (!(ex is NotSupportedException || ex is InvalidOperationException || ex is IOException || ex is UnauthorizedAccessException))
+                    {
+                        failures++;
+                    }
+                    try { dev.Recover(); } catch (Exception ex2) { Debug.WriteLine(ex2.Message); }
+
+                    if (running == CommandEnum.Acquire || running == CommandEnum.Log)
+                    {
+                        CurrentSelectedChannel = OutputEnum.Output_None;
+                        MeasurementEnded();
+                    }
+                }
+                LastRefresh = DateTime.Now;
+            }
+
+            if (failures >= MaxFailures)
+            {
+                ReportError("The instrument stopped answering, disconnected.");
+            }
+        }
+
+        private void ReportError(string text)
+        {
+            Debug.WriteLine("ERROR: " + text);
+            if (ErrorOccurred != null)
+            {
+                ErrorOccurred(this, text);
+            }
+        }
+
+        private void Execute(Command cmd)
+        {
+            switch (cmd.cmd)
+            {
+                case CommandEnum.IRange:
+                    DoSetCurrentRange((double)cmd.arg1);
+                    break;
+                case CommandEnum.Acquire:
+                    DoMeasure((AcquireDetails)cmd.arg1);
+                    break;
+                case CommandEnum.Log:
+                    var args = (object[])cmd.arg1;
+                    DoLog((OutputEnum)args[0], (SenseModeEnum)args[1], (double)args[2]);
+                    break;
+                case CommandEnum.Program:
+                    DoProgram((ProgramDetails)cmd.arg1);
+                    break;
+                case CommandEnum.ClearProtection:
+                    DoClearProtection();
+                    break;
+                case CommandEnum.SetACDCDetector:
+                    DoACDCDetector((CurrentDetectorEnum)cmd.arg1);
+                    break;
+                case CommandEnum.DLFirmware:
+                    DoDLFirmware((string)cmd.arg1);
+                    break;
+                case CommandEnum.SendTextToDisplay:
+                    dev.SetDisplayText((string)cmd.arg1);
+                    break;
+                case CommandEnum.ClearDisplay:
+                    dev.SetDisplayText("", true);
+                    break;
+                case CommandEnum.SetDisplayState:
+                    dev.SetDisplayState((DisplayState)cmd.arg1);
+                    break;
+                case CommandEnum.SetMeasureWindow:
+                    dev.SetMeasureWindowType((MeasWindowType)cmd.arg1);
+                    break;
+                case CommandEnum.SetOutputComp:
+                    dev.SetOutputCompensation((OutputCompensationEnum)cmd.arg1);
+                    break;
+                case CommandEnum.ResetInstrument:
+                    dev.Reset();
+                    Thread.Sleep(500); // time to set up
+                    ReadProgramDetails();
+                    break;
+                case CommandEnum.ProgramOp:
+                    dev.ProgramOp((ProgramOpType)cmd.arg1, (int)cmd.arg2);
+                    if ((ProgramOpType)cmd.arg1 == ProgramOpType.Program_Op_Recall)
+                    {
+                        Thread.Sleep(500); // time to set up
+                        ReadProgramDetails();
+                    }
+                    break;
+                case CommandEnum.ReadProgramDetails:
+                    ReadProgramDetails();
+                    break;
+                case CommandEnum.GetErrors:
+                    string errors = dev.GetSystemErrorStr();
+                    if (ErrorsRead != null)
+                    {
+                        ErrorsRead(this, errors);
+                    }
+                    break;
+                default:
+                    throw new NotSupportedException("Unhandled command in InstrumentWorker");
+            }
+        }
+
+        private void ReadProgramDetails()
+        {
+            LastProgramDetails = dev.ReadProgramDetails();
+            if (ProgramDetailsReadback != null)
+            {
+                ProgramDetailsReadback(this, LastProgramDetails);
             }
         }
     }
