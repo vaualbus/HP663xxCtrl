@@ -176,14 +176,20 @@ namespace HP663xxCtrl
                 dev.EnableOutput(OutputEnum.Output_1, false);
             }
 
-            if (!details.Enabled2)
+            if (dev.HasOutput2 && !details.Enabled2)
             {
                 dev.EnableOutput(OutputEnum.Output_2, false);
             }
 
-            if (!details.Enabled1 || !details.Enabled2)
+            //
+            // The OVP level must never be below the output voltage, not even for
+            // a moment, or the protection trips: lower the voltage before the
+            // OVP level, but raise the OVP level before the voltage.
+            //
+            bool voltageFirst = details.V1 < LastProgramDetails.V1;
+            if (voltageFirst)
             {
-                dev.SetOCP(details.OCP);
+                dev.SetIV(1, details.V1, details.I1);
             }
 
             if (dev.HasOVP)
@@ -191,17 +197,18 @@ namespace HP663xxCtrl
                 dev.SetOVP(details.OVP ? details.OVPVal : double.NaN);
             }
 
-            dev.SetIV(1, details.V1, details.I1);
+            if (!voltageFirst)
+            {
+                dev.SetIV(1, details.V1, details.I1);
+            }
 
             if (details.HasOutput2)
             {
                 dev.SetIV(2, details.V2, details.I2);
             }
 
-            if (details.Enabled1 || details.Enabled2)
-            {
-                dev.SetOCP(details.OCP);
-            }
+            // After the current limit, so an old lower limit cannot trip OCP.
+            dev.SetOCP(details.OCP);
 
             //
             // Re-enable the output.

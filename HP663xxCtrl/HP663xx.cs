@@ -905,6 +905,12 @@ namespace HP663xxCtrl
 
         public void EnableOutput(OutputEnum channel, bool enabled)
         {
+            // A plain OUTPUT command acts on output 1, so channel 2 must be
+            // ignored on instruments that only have one output.
+            if (channel == OutputEnum.Output_2 && !HasOutput2)
+            {
+                return;
+            }
             if ( HasOutput2 )
             {
                 var outNum = channel == OutputEnum.Output_1 ? "1" : "2";

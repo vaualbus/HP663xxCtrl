@@ -110,6 +110,58 @@ namespace HP663xxCtrl  {
             set { Set(ref _TriggerOffset, value); }
         } 
         
+        // Settings to send to the instrument when Apply is pressed.
+        public ProgramDetails BuildProgram(bool enabled1, bool enabled2, bool ocp, bool ovp) {
+            ProgramDetails details = new ProgramDetails();
+            details.Enabled1 = enabled1;
+            details.Enabled2 = HasChannel2 && enabled2;
+            details.OCP = ocp;
+            details.OVP = ovp;
+            details.OVPVal = ovp ? OVPLevel : double.NaN;
+            details.V1 = V1;
+            details.I1 = I1;
+            details.HasOutput2 = HasChannel2;
+            if (HasChannel2) {
+                details.V2 = V2;
+                details.I2 = I2;
+            }
+            return details;
+        }
+
+        // True when a protection has switched output 1 off.
+        public static bool IsTripped1(InstrumentState state) {
+            return state.Flags.OVP || state.Flags.OCP || state.Flags.OverTemperature || state.Flags.RemoteInhibit;
+        }
+
+        public static string StatusText1(InstrumentState state) {
+            if (IsTripped1(state)) {
+                string text = "TRIPPED:";
+                if (state.Flags.OVP) text += " OVP";
+                if (state.Flags.OCP) text += " OCP";
+                if (state.Flags.OverTemperature) text += " OVERTEMP";
+                if (state.Flags.RemoteInhibit) text += " INHIBIT";
+                return text;
+            }
+            string mode = "   ";
+            if (state.Flags.CCPositive) mode = "CC+";
+            else if (state.Flags.CCNegative) mode = "CC-";
+            else if (state.Flags.CC) mode = "CC ";
+            return (state.Flags.Unregulated ? "UNR" : "   ") + " " +
+                   (state.OVP ? "OVP" : "   ") + " " +
+                   (state.OCP ? "OCP" : "   ") + " " +
+                   (state.Flags.CV ? "CV" : "  ") + " " + mode;
+        }
+
+        public static string StatusText2(InstrumentState state) {
+            if (state.Flags.OCP2 || state.Flags.OVP2) {
+                return "TRIPPED:" + (state.Flags.OVP2 ? " OVP" : "") + (state.Flags.OCP2 ? " OCP" : "");
+            }
+            return (state.Flags.Unregulated2 ? "UNR" : "   ") + " " +
+                   (state.OCP ? "OCP" : "   ") + " " +
+                   (state.Flags.CV2 ? "CV" : "  ") + " " +
+                   (state.Flags.CC2 ? "CC " : "   ");
+        }
+
         public ICommand DLFirmwareCommand { get; private set; }
         void DLFirmware() {
             SaveFileDialog sfd = new SaveFileDialog();

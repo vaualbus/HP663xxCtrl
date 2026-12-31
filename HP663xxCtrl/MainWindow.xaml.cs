@@ -225,7 +225,7 @@ namespace HP663xxCtrl {
 
                 if ((OldOutState & OutputEnum.Output_2) != 0)
                 {
-                    EnableOutputCheckbox.IsChecked = true;
+                    Enable2OutputCheckbox.IsChecked = true;
                 }
 
                 OldOutState = OutputEnum.Output_None;
@@ -502,22 +502,8 @@ namespace HP663xxCtrl {
                 Ch1ILabel.Text = (state.I * 1000).ToString("N3", nfi).PadLeft(6) + " mA";
             }
 
-            Ch1StatusLabel.Text =
-                 ((state.Flags.Unregulated) ? "UNR" : "  ") +
-                " " +
-                (state.OVP ? "OVP" : "   ") +
-                " " +
-                (state.OCP ? "OCP" : "   ") +
-                " " +
-                (state.Flags.CV ? "CV" : "  ") +
-                " " +
-                (
-                    state.Flags.CCPositive ? "CC+" : (
-                    (state.Flags.CCNegative ? "CC-" : (
-                    state.Flags.CC ? "CC " : "   ")
-                    )
-                    )
-                );
+            Ch1StatusLabel.Text = MainWindowVm.StatusText1(state);
+            SetTripColor(Ch1StatusLabel, MainWindowVm.IsTripped1(state));
             if (!double.IsNaN(state.V2))
             {
                 Ch2VLabel.Text = state.V2.ToString("N3", nfi).PadLeft(7) + " V";
@@ -528,18 +514,17 @@ namespace HP663xxCtrl {
                 Ch2VLabel.Text = "--.---" + " -";
                 Ch2ILabel.Text = "--.----" + "  -";
             }
-            Ch2StatusLabel.Text =
-                 (state.Flags.Unregulated2 ? "UNR" : "  ") +
-                " " +
-                (state.OVP ? "   " : "   ") + // CH2 doesn't have OVP???
-                " " +
-                (state.OCP ? "OCP" : "   ") +
-                " " +
-                ((state.Flags.CV2) ? "CV" : "  ") +
-                " " +
-                (state.Flags.CC2 ? "CC " : "   ");
-
+            Ch2StatusLabel.Text = MainWindowVm.StatusText2(state);
+            SetTripColor(Ch2StatusLabel, state.Flags.OCP2 || state.Flags.OVP2);
             DVMVLabel.Text = state.DVM.ToString("N3", nfi);
+        }
+
+        private static void SetTripColor(TextBlock label, bool tripped)
+        {
+            if (tripped)
+                label.Foreground = System.Windows.Media.Brushes.Red;
+            else
+                label.ClearValue(TextBlock.ForegroundProperty);
         }
 
         int currentColorIdx = 0;
@@ -943,47 +928,23 @@ namespace HP663xxCtrl {
         }
 
         private void ApplyProgramButton_Click(object sender, RoutedEventArgs e) {
-            ProgramDetails details = new ProgramDetails();
             string ParseError = "";
-            var blah = OVPLevelTextBox;
             if (VM.InstWorker == null)
                 return;
 
-
-            details.OCP = OCPCheckbox.IsChecked.Value;
-            details.OVP = OVPCheckbox.IsChecked.Value;
-
-            details.Enabled1 = EnableOutputCheckbox.IsChecked.Value;
-
-            if (Enable2OutputCheckbox.IsEnabled)
-            {
-                details.Enabled2 = Enable2OutputCheckbox.IsChecked.Value;
-            }
+            bool ovp = OVPCheckbox.IsChecked.Value;
 
             if (Validation.GetHasError(CH1VTextBox) || Validation.GetHasError(CH1ITextBox)) {
                 ParseError = ParseError + "Ch 1 Voltage or current is invalid.\n";
             }
 
-            details.V1 = VM.V1;
-            details.I1 = VM.I1;
-
-            if (VM.HasChannel2) {
-
-                if (Validation.GetHasError(CH2VTextBox) || Validation.GetHasError(CH2ITextBox)) {
-                    ParseError = ParseError + "Ch 2 Voltage or current is invalid.\n";
-                }
-
-                details.V2 = VM.V2;
-                details.I2 = VM.I2;
-                details.HasOutput2 = true;
+            if (VM.HasChannel2 && (Validation.GetHasError(CH2VTextBox) || Validation.GetHasError(CH2ITextBox))) {
+                ParseError = ParseError + "Ch 2 Voltage or current is invalid.\n";
             }
-            
-            details.OVPVal = double.NaN;
-            if (details.OVP) {
-                if (Validation.GetHasError(OVPLevelTextBox)) {
-                    ParseError = ParseError + "OVP level is invalid.\n";
-                    // 22 V is the max valid value on a 66309D
-                }
+
+            // An empty box is not a validation error, but it is not a level either.
+            if (VM.HasOVP && ovp && (Validation.GetHasError(OVPLevelTextBox) || string.IsNullOrWhiteSpace(OVPLevelTextBox.Text))) {
+                ParseError = ParseError + "OVP level is invalid.\n";
             }
 
             if (ParseError != "") {
@@ -991,7 +952,11 @@ namespace HP663xxCtrl {
                 return;
             }
 
-            VM.InstWorker.RequestProgram(details);
+            VM.InstWorker.RequestProgram(VM.BuildProgram(
+                EnableOutputCheckbox.IsChecked.Value,
+                Enable2OutputCheckbox.IsChecked.Value,
+                OCPCheckbox.IsChecked.Value,
+                ovp));
         }
 
         private void ClearProtectionButton_Click(object sender, RoutedEventArgs e) {

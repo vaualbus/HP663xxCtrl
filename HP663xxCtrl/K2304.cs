@@ -124,7 +124,7 @@ namespace HP663xxCtrl {
             
             ret.IRange = double.Parse(Query(":sense:curr:range?"), CI);
             ret.OutputEnabled1 = Query("OUTP?").Trim() == "1";
-            ret.OutputEnabled2 = true; // Out2 follow out 1.
+            ret.OutputEnabled2 = false; // only one output
             ret.OVP = false;
             ret.OCP = (Query(":CURR:LIMIT:TYPE?").Trim() == "TRIP");
             WriteString("SENSE:NPLC 1;AVERAGE 1");
@@ -443,6 +443,12 @@ namespace HP663xxCtrl {
 
         public void EnableOutput(OutputEnum channel, bool enabled)
         {
+            // A plain OUTPUT command acts on output 1, so channel 2 must be
+            // ignored on instruments that only have one output.
+            if (channel == OutputEnum.Output_2 && !HasOutput2)
+            {
+                return;
+            }
             // This set of PSU allow to set 
             if ( HasOutput2 )
             {
