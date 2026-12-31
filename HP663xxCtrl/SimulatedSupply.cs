@@ -34,6 +34,7 @@ namespace HP663xxCtrl
         public bool HasHighAlwaysComp { get { return false; } }
         public bool HasLocalRemoteComp { get { return true; } }
         public bool HasSenseProtection { get { return true; } }
+        public bool HasTemperatures { get { return true; } }
         public bool HasAcquisition { get { return true; } }
         public bool HasTwoMeasureChannels { get { return false; } }
         public int NumOfPresets { get { return presets.Length; } }
@@ -200,6 +201,8 @@ namespace HP663xxCtrl
             state.V2 = Output2Voltage();
             state.I2 = Output2Current();
             state.DVM = Sample(SenseModeEnum.DVM, 0);
+            state.AirTemperature = 27 + Noise(1);
+            state.HeatsinkTemperature = 35 + Noise(1);
             return state;
         }
 

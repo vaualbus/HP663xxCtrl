@@ -93,27 +93,53 @@ namespace HP663xxCtrl
         private const double MinDLogPeriod = 0.0050076;
         private int DLogErrors;
 
-        // Output 2 has no data log and no sweep settings: every point is a MEASure
-        // query, which always averages 2048 readings (32 ms).
-        private double Output2LogInterval;
-        private double Output2NextPoint;
+        // The data log does at most 1 s for each point. Longer intervals are made here
+        // from several points.
+        private const double MaxDLogPeriod = 1;
+        private const double ShortestDLogPeriod = 31.2e-6;
+        private int MergeCount;  // points of the instrument for one of the log
+        private int Merged;      // how many are in MergePoint
+        private double MergeSum;
+        private LoggerDatapoint MergePoint;
 
-        private LoggerDatapoint[] LogOutput2(SenseModeEnum mode)
+        // Interval of the logs made with a query for each point
+        private double PointInterval;
+        private double NextPoint;
+
+        private void StartPoints(double interval)
         {
-            double wait = Output2NextPoint - LoggingStopwatch.Elapsed.TotalSeconds;
+            PointInterval = interval > 0 ? interval : 0;
+            NextPoint = 0;
+            LoggingStopwatch = System.Diagnostics.Stopwatch.StartNew();
+        }
+
+        // False when it is still too early. Waits in short steps, to stop soon when asked.
+        private bool WaitForPoint()
+        {
+            double wait = NextPoint - LoggingStopwatch.Elapsed.TotalSeconds;
             if (wait > 0)
             {
-                // In short steps, to stop soon when asked
                 System.Threading.Thread.Sleep((int)Math.Ceiling(Math.Min(wait, 0.1) * 1000));
                 if (wait > 0.1)
                 {
-                    return new LoggerDatapoint[0];
+                    return false;
                 }
+            }
+            NextPoint = Math.Max(NextPoint + PointInterval, LoggingStopwatch.Elapsed.TotalSeconds);
+            return true;
+        }
+
+        // Output 2 has no data log and no sweep settings: every point is a MEASure
+        // query, which always averages 2048 readings (32 ms).
+        private LoggerDatapoint[] LogOutput2(SenseModeEnum mode)
+        {
+            if (!WaitForPoint())
+            {
+                return new LoggerDatapoint[0];
             }
 
             var point = new LoggerDatapoint();
             point.t = LoggingStopwatch.Elapsed.TotalSeconds;
-            Output2NextPoint = Math.Max(Output2NextPoint + Output2LogInterval, point.t);
             point.Mean = QuerySingleDouble(mode == SenseModeEnum.CURRENT ? "MEAS:CURR2?" : "MEAS:VOLT2?");
             point.RecordTime = DateTime.Now;
             point.Min = point.Max = point.RMS = point.Low = point.High = double.NaN; // not measured
@@ -286,6 +312,31 @@ namespace HP663xxCtrl
                 break;
             }
             SetupSession();
+            HasTemperatures = AnswersTemperatures();
+        }
+
+        // Not in the manual. All the firmware seen so far has it, from A.01.03 of the
+        // 66332A to A.03.01 of the 66319D, but an older one may not.
+        private const string TemperatureQuery = "DIAG:TEMP:AMB?;TUNN?";
+
+        private bool AnswersTemperatures()
+        {
+            try
+            {
+                dev.TimeoutMilliseconds = 1000;
+                return QueryDouble(TemperatureQuery).Length == 2;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine("No temperatures: " + ex.Message);
+                dev.Clear();
+                ClearErrors();
+                return false;
+            }
+            finally
+            {
+                dev.TimeoutMilliseconds = 5000;
+            }
         }
 
         public override void Recover()
@@ -465,6 +516,13 @@ namespace HP663xxCtrl
                 ret.DVM = Double.NaN;
             }
 
+            if (HasTemperatures)
+            {
+                double[] degrees = QueryDouble(TemperatureQuery);
+                ret.AirTemperature = degrees[0];
+                ret.HeatsinkTemperature = degrees[1];
+            }
+
             ret.duration = DateTime.Now.Subtract(start).TotalMilliseconds;
 
             return ret;
@@ -505,9 +563,7 @@ namespace HP663xxCtrl
 
             if (IsOutput2Log(channel, mode))
             {
-                Output2LogInterval = interval > 0 ? interval : 0;
-                Output2NextPoint = 0;
-                LoggingStopwatch = System.Diagnostics.Stopwatch.StartNew();
+                StartPoints(interval);
                 return;
             }
 
@@ -523,8 +579,13 @@ namespace HP663xxCtrl
             {
                 var currRange = Query("SENS:CURR:RANG?").Trim();
                 string detector = Query("SENSe:CURRent:DETector?").Trim();
-                if(interval > 1.0)
-                    interval = 1.0;
+                MergeCount = 1;
+                Merged = 0;
+                if (interval > MaxDLogPeriod)
+                {
+                    MergeCount = (int)Math.Ceiling(interval / MaxDLogPeriod);
+                    interval /= MergeCount;
+                }
                 // Official GUI used 0.00500760 as minimum.
                 // Less than about 3 ms causes nearly immediate buffer overruns
                 // Less than about 5 ms causes eventual buffer overruns.
@@ -533,6 +594,7 @@ namespace HP663xxCtrl
                 {
                     interval = MinDLogPeriod; // nothing typed
                 }
+                interval = Math.Max(interval, ShortestDLogPeriod);
 
                 WriteString(String.Format(CI,
                     "CONF:DLOG {0},{1},{2},{3},1024,IMM",
@@ -565,9 +627,8 @@ namespace HP663xxCtrl
 
                 Query("*OPC?");
             }
-            LoggingStopwatch = new System.Diagnostics.Stopwatch();
+            StartPoints(interval);
             LoggingN = 0;
-            LoggingStopwatch.Start();
             DLogLostTime = 0;
             DLogInOverrun = false;
             DLogErrors = 0;
@@ -612,6 +673,7 @@ namespace HP663xxCtrl
                     {
                         System.Diagnostics.Trace.WriteLine("Buffer overrun");
                         DLogInOverrun = true;
+                        Merged = 0; // never one point from before and after the gap
                         WriteString("ABORT;*WAI");
                         Query("*OPC?");
                         WriteString("INIT:NAME DLOG");
@@ -636,7 +698,22 @@ namespace HP663xxCtrl
                         ret.t = DLogLostTime + LoggingN * DLogPeriod;
                         ret.RecordTime = recordTime;
                         LoggingN++;
-                        retList.Add(ret);
+
+                        if (Merged == 0)
+                        {
+                            MergePoint = ret;
+                            MergeSum = 0;
+                        }
+                        Merged++;
+                        MergeSum += ret.Mean;
+                        MergePoint.Min = Math.Min(MergePoint.Min, ret.Min);
+                        MergePoint.Max = Math.Max(MergePoint.Max, ret.Max);
+                        if (Merged == MergeCount)
+                        {
+                            MergePoint.Mean = MergeSum / MergeCount;
+                            retList.Add(MergePoint);
+                            Merged = 0;
+                        }
                     }
                     double deltaDuration = 0;
                     if (data[0] > 0)
@@ -664,6 +741,11 @@ namespace HP663xxCtrl
                     }
                     return new LoggerDatapoint[] { }; 
                 }
+            }
+
+            if (!WaitForPoint())
+            {
+                return new LoggerDatapoint[0];
             }
 
             switch(mode)

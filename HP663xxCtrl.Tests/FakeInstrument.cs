@@ -17,6 +17,7 @@ namespace HP663xxCtrl.Tests
         public bool AsciiFormat;       // state of FORMAT, *RST puts it back to ASCII
         public string FailOn;          // a command containing this times out, once
         public string RefuseOn;        // a command containing this puts an error in the queue
+        public bool NoTemperatures;    // firmware without DIAG:TEMP
         public string CompMode = "HREMOTE";
         public readonly Queue<string> ErrorQueue = new Queue<string>();
         public bool Disposed;
@@ -118,6 +119,7 @@ namespace HP663xxCtrl.Tests
                     FailOn = null;
                     throw new TimeoutException("timeout");
                 }
+                if (NoTemperatures && last.StartsWith("DIAG:TEMP")) throw new TimeoutException("timeout");
                 if (name == "ReadLineBinaryBlockOfSingle")
                 {
                     if (AsciiFormat) throw new FormatException("not a binary block");
@@ -142,6 +144,7 @@ namespace HP663xxCtrl.Tests
             }
             if (upper.StartsWith("CONF:DLOG?")) return DLogConfig;
             if (upper.Contains("DET") && upper.EndsWith("?")) return "ACDC";
+            if (upper == "DIAG:TEMP:AMB?;TUNN?") return "2.65625E+01;3.4E+01";
             if (upper == "MEAS:CURR2?") return "0.5";
             if (upper == "OUTP:TYPE?") return "HIGH";
             if (upper == "OUTP:COMP:MODE?") return CompMode;

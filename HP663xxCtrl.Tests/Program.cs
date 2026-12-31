@@ -181,6 +181,77 @@ namespace HP663xxCtrl.Tests
             w.Stop();
         }
 
+        static void TestTemperatures()
+        {
+            Console.WriteLine("Temperatures");
+            foreach (bool missing in new[] { false, true })
+            {
+                TestWorker w = new TestWorker(A66319D);
+                w.Fake.NoTemperatures = missing;
+                var state = new InstrumentState();
+                int reads = 0;
+                w.NewState += (s, e) => { state = e; reads++; };
+                w.Start();
+                Wait(() => reads > 1, "readings go on");
+                Check(w.LastState.HasTemperatures == !missing, missing ? "not offered without the command" : "offered");
+                Check(missing || (state.AirTemperature == 26.5625 && state.HeatsinkTemperature == 34), "air and heatsink");
+                Check(w.Errors.Count == 0, "no errors");
+                w.Stop();
+            }
+            TestWorker k = new TestWorker(K2304A).Start();
+            Check(!k.LastState.HasTemperatures && Find(k.Fake.Commands(), "DIAG:TEMP") < 0, "2304A is not asked");
+            k.Stop();
+        }
+
+        static void TestDvmLogging()
+        {
+            Console.WriteLine("Data log of the DVM");
+            TestWorker w = new TestWorker(A66319D);
+            w.Fake.DLogBlocks.Enqueue(FakeInstrument.DLogBlock(-1.5f, 12f));
+            var log = new List<LoggerDatapoint>();
+            w.LogerDatapointAcquired += (s, e) => { lock (log) log.AddRange(e); };
+            w.Start();
+            w.RequestLog(OutputEnum.Output_2, SenseModeEnum.DVM, 0.01); // whatever the output
+            Wait(() => { lock (log) return log.Count == 2; }, "points received");
+            Check(Find(w.Fake.Commands(), "CONF:DLOG DVM,1,ACDC,0.01,1024,IMM") >= 0, "command");
+            Check(log[0].Mean == -1.5 && log[0].Min == -1.625 && log[0].Max == -1.25 && log[1].Mean == 12, "minimum, mean and maximum, also below zero");
+            w.StopAcquireRequested = true;
+            w.Stop();
+
+            Console.WriteLine("No DVM");
+            w = new TestWorker("HEWLETT-PACKARD,66319B,0,A.03.01").Start();
+            w.RequestLog(OutputEnum.Output_1, SenseModeEnum.DVM, 0);
+            Wait(() => w.Errors.Count == 1 && w.Errors[0].Contains("DVM"), "says so");
+            w.Stop();
+
+            Console.WriteLine("Interval over 1 s");
+            w = new TestWorker(A66319D);
+            w.Fake.DLogBlocks.Enqueue(FakeInstrument.DLogBlock(1f, 2f, 3f, 5f));
+            w.Fake.DLogBlocks.Enqueue(FakeInstrument.DLogBlock(6f, 7f, 8f));
+            var slow = new List<LoggerDatapoint>();
+            w.LogerDatapointAcquired += (s, e) => { lock (slow) slow.AddRange(e); };
+            w.Start();
+            w.RequestLog(OutputEnum.Output_1, SenseModeEnum.DVM, 2.5);
+            Wait(() => { lock (slow) return slow.Count == 2; }, "seven points of the instrument make two");
+            Check(Find(w.Fake.Commands(), "CONF:DLOG DVM,1,ACDC,0.833333333333333,1024,IMM") >= 0, "three points for each interval");
+            Check(slow[0].Mean == 2 && slow[0].Min == 0.875 && slow[0].Max == 3.25, "first point");
+            Check(Math.Abs(slow[1].Mean - 6) < 1e-9 && Math.Abs(slow[1].t - 2.5) < 1e-6, "second point, across two blocks, at " + slow[1].t + " s");
+            w.StopAcquireRequested = true;
+            w.Stop();
+
+            Console.WriteLine("Interval without data log firmware");
+            w = new TestWorker(A66309D);
+            var old = new List<LoggerDatapoint>();
+            w.LogerDatapointAcquired += (s, e) => { lock (old) old.AddRange(e); };
+            w.Start();
+            w.RequestLog(OutputEnum.Output_1, SenseModeEnum.DVM, 0.2);
+            Wait(() => { lock (old) return old.Count >= 5; }, "points received");
+            double period = (old[4].t - old[0].t) / 4;
+            Check(period > 0.18 && period < 0.25, "interval kept: " + period.ToString("F3") + " s");
+            w.StopAcquireRequested = true;
+            w.Stop();
+        }
+
         static void TestLogging()
         {
             Console.WriteLine("Logging without data log firmware");
@@ -498,6 +569,8 @@ namespace HP663xxCtrl.Tests
                 { "apply", TestApply },
                 { "acquire", TestResetAndAcquire },
                 { "logging", TestLogging },
+                { "dvmlog", TestDvmLogging },
+                { "temperatures", TestTemperatures },
                 { "refused", TestRefused },
                 { "errors", TestErrors },
                 { "models", TestOtherModels },

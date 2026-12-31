@@ -68,6 +68,9 @@
                 BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="14,5">
             <DockPanel>
                 <TextBlock x:Name="ActivityText" Text="Idle" Width="200" Foreground="{DynamicResource StatusBarForegroundBrush}"/>
+                <TextBlock x:Name="TemperatureText" DockPanel.Dock="Right" Margin="16,0,0,0" Foreground="{DynamicResource StatusBarForegroundBrush}"
+                           Visibility="{Binding HasTemperatures, Converter={StaticResource BoolToVisibility}}"
+                           ToolTip="Measured by the instrument itself: the air inside it and its heatsink"/>
                 <TextBlock x:Name="ErrorLog" TextTrimming="CharacterEllipsis"
                            ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
                            Foreground="{DynamicResource StatusBarForegroundBrush}"/>
@@ -367,7 +370,7 @@
                                         <StackPanel Margin="0,0,8,8" Width="110">
                                             <TextBlock Text="Interval (s)" Style="{StaticResource FieldLabel}"/>
                                             <numericInput:DoubleBox Value="{Binding LogInterval}" MinValue="0"
-                                                                    ToolTip="0 is the shortest interval the instrument can do"/>
+                                                                    ToolTip="0 is the shortest interval the instrument can do. The data log reads all the time: every point has the minimum, mean and maximum of its interval."/>
                                         </StackPanel>
                                     </WrapPanel>
                                     <StackPanel>

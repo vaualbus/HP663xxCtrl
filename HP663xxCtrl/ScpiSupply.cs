@@ -25,6 +25,7 @@ namespace HP663xxCtrl
         public bool HasHighAlwaysComp { get; protected set; }
         public bool HasLocalRemoteComp { get; protected set; }
         public bool HasSenseProtection { get; protected set; }
+        public bool HasTemperatures { get; protected set; }
         public bool HasAcquisition { get; protected set; }
         public bool HasTwoMeasureChannels { get; protected set; }
 

@@ -90,6 +90,7 @@ namespace HP663xxCtrl {
         public StatusFlags Flags;
         public double IRange;
         public double V, I, V2, I2, DVM, DVM_RMS;
+        public double AirTemperature, HeatsinkTemperature; // degrees C, only with HasTemperatures
         public double duration;
         public bool OutputEnabled1;
         public bool OutputEnabled2;
@@ -130,6 +131,8 @@ namespace HP663xxCtrl {
         bool HasLocalRemoteComp { get; } // has the four modes of the 66319 and 66321
 
         bool HasSenseProtection { get; } // can detect open sense leads
+
+        bool HasTemperatures { get; } // ReadState measures air and heatsink
 
         bool HasAcquisition { get; } // StartMeasure and EndMeasure work
 

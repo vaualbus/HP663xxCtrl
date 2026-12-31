@@ -79,6 +79,7 @@ namespace HP663xxCtrl
             public bool HasLocalRemoteComp;
             public bool HasAcquisition;
             public bool HasSenseProtection;
+            public bool HasTemperatures;
         }
 
         //
@@ -136,7 +137,8 @@ namespace HP663xxCtrl
                 HasHighAlwaysComp = dev != null && dev.HasHighAlwaysComp,
                 HasLocalRemoteComp = dev != null && dev.HasLocalRemoteComp,
                 HasAcquisition = dev != null && dev.HasAcquisition,
-                HasSenseProtection = dev != null && dev.HasSenseProtection
+                HasSenseProtection = dev != null && dev.HasSenseProtection,
+                HasTemperatures = dev != null && dev.HasTemperatures
             };
         }
 

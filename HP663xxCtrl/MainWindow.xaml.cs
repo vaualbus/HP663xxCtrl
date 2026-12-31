@@ -265,6 +265,7 @@ namespace HP663xxCtrl {
                     VM.HasLocalRemoteComp = data.HasLocalRemoteComp;
                     VM.HasTwoMeasureChannels = data.HasTwoMeasureChannels;
                     VM.HasSenseProtection = data.HasSenseProtection;
+                    VM.HasTemperatures = data.HasTemperatures;
                     if (!data.HasTwoMeasureChannels) {
                         AcqOutChannel1.IsChecked = true;
                     }
@@ -308,6 +309,8 @@ namespace HP663xxCtrl {
             VM.IsAcquiring = false;
             VM.IsLogging = false;
             VM.IsWorking = false;
+            VM.HasTemperatures = false;
+            TemperatureText.Text = "";
             ModelText.Text = "";
             ActivityText.Text = "Idle";
             UpdateSaveButtons();
@@ -353,6 +356,7 @@ namespace HP663xxCtrl {
             ShowBadge(Ch2Badge, Ch2StatusLabel, MainWindowVm.StatusText2(state), state.OutputEnabled2, MainWindowVm.IsTripped2(state));
 
             DVMVLabel.Text = MainWindowVm.ReadingText(state.DVM, "F3");
+            TemperatureText.Text = $"Air {state.AirTemperature:F0} \u00B0C    Heatsink {state.HeatsinkTemperature:F0} \u00B0C";
         }
 
         // Grey: off. Green: regulating the voltage. Orange: current limit or not regulated. Red: tripped.

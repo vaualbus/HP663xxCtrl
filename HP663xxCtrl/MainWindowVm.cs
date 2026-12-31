@@ -77,6 +77,11 @@ namespace HP663xxCtrl  {
             get { return _HasSenseProtection; }
             set { Set(ref _HasSenseProtection, value); }
         }
+        bool _HasTemperatures;
+        public bool HasTemperatures {
+            get { return _HasTemperatures; }
+            set { Set(ref _HasTemperatures, value); }
+        }
         bool _HasTwoMeasureChannels;
         public bool HasTwoMeasureChannels {
             get { return _HasTwoMeasureChannels; }
