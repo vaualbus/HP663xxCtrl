@@ -23,6 +23,7 @@ namespace HP663xxCtrl
         public bool HasOVP { get; protected set; }
         public bool HasOutputComp { get; protected set; }
         public bool HasHighAlwaysComp { get; protected set; }
+        public bool HasLocalRemoteComp { get; protected set; }
         public bool HasSenseProtection { get; protected set; }
         public bool HasAcquisition { get; protected set; }
         public bool HasTwoMeasureChannels { get; protected set; }
@@ -172,6 +173,12 @@ namespace HP663xxCtrl
                 all += "; " + error;
             }
             return all;
+        }
+
+        public string GetNewErrors()
+        {
+            string errors = GetSystemErrorStr();
+            return IsNoError(errors) ? "" : errors;
         }
 
         //

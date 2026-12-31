@@ -32,6 +32,7 @@ namespace HP663xxCtrl
         public bool HasOVP { get { return true; } }
         public bool HasOutputComp { get { return true; } }
         public bool HasHighAlwaysComp { get { return false; } }
+        public bool HasLocalRemoteComp { get { return true; } }
         public bool HasSenseProtection { get { return true; } }
         public bool HasAcquisition { get { return true; } }
         public bool HasTwoMeasureChannels { get { return false; } }
@@ -75,6 +76,7 @@ namespace HP663xxCtrl
         public void RestoreOutState(OutputEnum selectedChannel) { }
         public void AbortMeasurement() { }
         public string GetSystemErrorStr() { return "+0,\"No error\""; }
+        public string GetNewErrors() { return ""; }
 
         public void SetOCP(bool enabled) { set.OCP = enabled; }
         public void SetSenseProtection(bool enabled) { set.SenseProtection = enabled; }

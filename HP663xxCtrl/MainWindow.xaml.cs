@@ -262,6 +262,7 @@ namespace HP663xxCtrl {
                     VM.HasAcquisition = data.HasAcquisition;
                     VM.HasOutputComp = data.HasOutputCompensation;
                     VM.HasHighAlwaysComp = data.HasHighAlwaysComp;
+                    VM.HasLocalRemoteComp = data.HasLocalRemoteComp;
                     VM.HasTwoMeasureChannels = data.HasTwoMeasureChannels;
                     VM.HasSenseProtection = data.HasSenseProtection;
                     if (!data.HasTwoMeasureChannels) {
@@ -427,10 +428,7 @@ namespace HP663xxCtrl {
                 CH2ITextBox.MaxValue = details.MaxI2;
             }
 
-             for(int i=0; i< CurrentRangeComboBox.Items.Count; i++) {
-                 if(details.I1Range ==  ((Current)CurrentRangeComboBox.Items[i]).I)
-                     CurrentRangeComboBox.SelectedIndex = i;
-            }
+            CurrentRangeComboBox.SelectedIndex = MainWindowVm.RangeIndex(details.I1Ranges, details.I1Range);
 
             switch (details.Detector) {
                 case CurrentDetectorEnum.DC: ACDCDetectorComboBox.SelectedIndex = 0; break;
@@ -440,11 +438,13 @@ namespace HP663xxCtrl {
             if (ChooseLogOutput) {
                 // Log the output in use, when only one is on
                 ChooseLogOutput = false;
+                // The instrument does not know what the list says
+                VM.InstWorker?.SetMeasureWindowType(GetMeasWindowType((string)((ComboBoxItem)MeasWindowTypeBox.SelectedItem).Tag));
                 if (details.HasOutput2 && details.Enabled1 != details.Enabled2)
                     (details.Enabled2 ? LogOutChannel2 : LogOutChannel1).IsChecked = true;
             }
 
-            // Same order as the list: Low, High, High always
+            // Same order as the list
             if (details.Compensation.HasValue)
                 OutCompMode.SelectedIndex = (int)details.Compensation.Value;
 
@@ -499,7 +499,8 @@ namespace HP663xxCtrl {
         }
 
         private void ShowOverRange() {
-            ErrorLog.Text = "Some readings are over the measuring range and not drawn: choose a higher current range in Measurement settings.";
+            ErrorLog.Text = "Some readings are over the measuring range and not drawn." +
+                (zgc.GraphPane.YAxis.Title.Text.Contains("Current") ? " Choose a higher current range in Measurement settings." : "");
         }
 
         private void LogButton_Click(object sender, RoutedEventArgs e) {
@@ -850,12 +851,14 @@ namespace HP663xxCtrl {
 
         private void OutCompMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (VM != null && VM.InstWorker != null)
+            if (!UpdatingControls && VM != null && VM.InstWorker != null)
             {
                 switch ((string)((ComboBoxItem)e.AddedItems[0]).Tag)
                 {
                     case "Low": VM.InstWorker.SetOutputComp(OutputCompensationEnum.Low); break;
                     case "High": VM.InstWorker.SetOutputComp(OutputCompensationEnum.High); break;
+                    case "High_Local": VM.InstWorker.SetOutputComp(OutputCompensationEnum.High_Local); break;
+                    case "Low_Remote": VM.InstWorker.SetOutputComp(OutputCompensationEnum.Low_Remote); break;
                     case "High_Always": VM.InstWorker.SetOutputComp(OutputCompensationEnum.High_Always); break;
                 }
             }

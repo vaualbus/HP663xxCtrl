@@ -76,6 +76,7 @@ namespace HP663xxCtrl
             public bool HasSeprateEnableChannels;
             public int  NumOfPresetPrograms;
             public bool HasHighAlwaysComp;
+            public bool HasLocalRemoteComp;
             public bool HasAcquisition;
             public bool HasSenseProtection;
         }
@@ -133,6 +134,7 @@ namespace HP663xxCtrl
                 HasSeprateEnableChannels = HasSeprateEnableChannels,
                 NumOfPresetPrograms = NumOfPresetPrograms,
                 HasHighAlwaysComp = dev != null && dev.HasHighAlwaysComp,
+                HasLocalRemoteComp = dev != null && dev.HasLocalRemoteComp,
                 HasAcquisition = dev != null && dev.HasAcquisition,
                 HasSenseProtection = dev != null && dev.HasSenseProtection
             };
@@ -326,7 +328,8 @@ namespace HP663xxCtrl
                 }
                 else
                 {
-                    count = Math.Min(remaining, 4096 / arg.NumPoints);
+                    // The 663xx keep 4096 points, and accept a trigger count up to 100
+                    count = Math.Min(100, Math.Min(remaining, 4096 / arg.NumPoints));
                 }
 
                 dev.StartMeasure(
@@ -707,6 +710,7 @@ namespace HP663xxCtrl
                     {
                         running = cmd.cmd;
                         Execute(cmd);
+                        CheckRefused(cmd.cmd);
                         running = null;
                     }
                     if (!StopRequested)
@@ -746,6 +750,34 @@ namespace HP663xxCtrl
             if (failures >= MaxFailures)
             {
                 ReportError("The instrument stopped answering, disconnected.");
+            }
+        }
+
+        // An instrument does not answer a setting it refuses, it only keeps an error
+        // to be read, and the old value.
+        private void CheckRefused(CommandEnum cmd)
+        {
+            switch (cmd)
+            {
+                case CommandEnum.IRange:
+                case CommandEnum.Program:
+                case CommandEnum.ClearProtection:
+                case CommandEnum.SetACDCDetector:
+                case CommandEnum.SendTextToDisplay:
+                case CommandEnum.ClearDisplay:
+                case CommandEnum.SetDisplayState:
+                case CommandEnum.SetMeasureWindow:
+                case CommandEnum.SetOutputComp:
+                case CommandEnum.ProgramOp:
+                case CommandEnum.SetSenseProtection:
+                    string errors = dev.GetNewErrors();
+                    if (errors != "")
+                    {
+                        ReportError(cmd + ": refused by the instrument: " + errors);
+                        // The order of the next Apply depends on the real settings
+                        LastProgramDetails = dev.ReadProgramDetails();
+                    }
+                    break;
             }
         }
 

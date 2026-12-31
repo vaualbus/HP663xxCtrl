@@ -1,2 +1,2 @@
-﻿* If the instrument's range is in AUTO mode, it'll stay there. The command to leave auto range is unknown.
+﻿* If the instrument's range is in AUTO mode, it'll stay there: no command switches it off, only the front panel, *RST and *RCL. It does no harm: the firmware uses AUTO only for the front panel display, what this program measures follows the range chosen here.
 

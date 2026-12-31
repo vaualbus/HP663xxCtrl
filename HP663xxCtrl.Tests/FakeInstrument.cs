@@ -16,6 +16,8 @@ namespace HP663xxCtrl.Tests
         public bool Dead;              // stops answering
         public bool AsciiFormat;       // state of FORMAT, *RST puts it back to ASCII
         public string FailOn;          // a command containing this times out, once
+        public string RefuseOn;        // a command containing this puts an error in the queue
+        public string CompMode = "HREMOTE";
         public readonly Queue<string> ErrorQueue = new Queue<string>();
         public bool Disposed;
         public bool OverlapSeen;       // two threads used the session
@@ -105,6 +107,7 @@ namespace HP663xxCtrl.Tests
                     last = (string)args[0];
                     lock (Log) { Log.Add(last); }
                     if (last.StartsWith("CONF:DLOG ") && !RefuseDLogConfig) DLogConfig = last.Substring(10);
+                    if (RefuseOn != null && last.Contains(RefuseOn)) ErrorQueue.Enqueue("-222,\"Data out of range\"");
                     if (last.StartsWith("*RST")) AsciiFormat = true;
                     if (last.StartsWith("FORMAT REAL")) AsciiFormat = false;
                     return null;
@@ -141,6 +144,8 @@ namespace HP663xxCtrl.Tests
             if (upper.Contains("DET") && upper.EndsWith("?")) return "ACDC";
             if (upper == "MEAS:CURR2?") return "0.5";
             if (upper == "OUTP:TYPE?") return "HIGH";
+            if (upper == "OUTP:COMP:MODE?") return CompMode;
+            if (upper == ":SENSE:CURR:RANGE?") return "3.07125"; // the full scale of the 3 A range
             if (upper.Contains("TINT?")) return "1.56E-5";
             if (upper.StartsWith("DIAG:PEEK"))
             {

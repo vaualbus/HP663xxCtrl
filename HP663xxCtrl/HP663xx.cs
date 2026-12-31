@@ -126,25 +126,13 @@ namespace HP663xxCtrl
             return channel == OutputEnum.Output_2 && HasOutput2 && mode != SenseModeEnum.DVM;
         }
 
+        // Every refresh of the readings sends it again
+        private string Window = "HANN";
+
         public override void SetMeasureWindowType(MeasWindowType type)
         {
-            switch (type)
-            {
-                case MeasWindowType.Hanning:
-                {
-                    WriteString("SENS:WIND HANN");
-                } break;
-
-                case MeasWindowType.Rect:
-                {
-                    WriteString("SENS:WIND RECT");
-                } break;
-
-                default:
-                {
-                    WriteString("SENS:WIND HANN");
-                } break;
-            }
+            Window = type == MeasWindowType.Rect ? "RECT" : "HANN";
+            WriteString("SENS:WIND " + Window);
         }
 
         // Reimplemented here versus the IVI library version because I 
@@ -268,7 +256,6 @@ namespace HP663xxCtrl
             EnsurePSCOne();
             WriteString("*CLS"); // clear status registers
             WriteString("ABORT");
-            ClearErrors();
 
             switch (CurrentModel)
             {
@@ -286,10 +273,10 @@ namespace HP663xxCtrl
                 default:
                 {
                     HasOutputComp = true;
-                    // The 66319/66321 have LLOCAL/HREMOTE... modes instead of LOW/HIGH/H2,
-                    // and only accept LOW and HIGH for compatibility.
                     HasHighAlwaysComp = CurrentModel == Models.Model_66309B || CurrentModel == Models.Model_66309D ||
                                         CurrentModel == Models.Model_66311B || CurrentModel == Models.Model_66311D;
+                    HasLocalRemoteComp = CurrentModel == Models.Model_66319B || CurrentModel == Models.Model_66319D ||
+                                         CurrentModel == Models.Model_66321B || CurrentModel == Models.Model_66321D;
                     HasOutput2 = (CurrentModel == Models.Model_66309B || CurrentModel == Models.Model_66309D) ||
                                  (CurrentModel == Models.Model_66319B || CurrentModel == Models.Model_66319D);
                     HasTwoMeasureChannels = false;
@@ -338,6 +325,9 @@ namespace HP663xxCtrl
             {
                 WriteString("INST:COUP:OUTP:STAT NONE");
             }
+
+            // Firmware A.02.02 has no INST:COUP. Errors from now on are ours to report.
+            ClearErrors();
         }
 
         public override ProgramDetails ReadProgramDetails()
@@ -392,9 +382,16 @@ namespace HP663xxCtrl
                 details.SenseProtection = Query("SENS:PROT:STAT?").Trim() == "1";
             }
 
-            if (HasOutputComp)
+            if (HasLocalRemoteComp)
             {
-                // LOW, HIGH or H2, and LLOCAL, HREMOTE... on the 66319/66321
+                string type = Query("OUTP:COMP:MODE?").Trim().ToUpper();
+                if (type.StartsWith("LL")) details.Compensation = OutputCompensationEnum.Low;
+                else if (type.StartsWith("LR")) details.Compensation = OutputCompensationEnum.Low_Remote;
+                else if (type.StartsWith("HL")) details.Compensation = OutputCompensationEnum.High_Local;
+                else details.Compensation = OutputCompensationEnum.High;
+            }
+            else if (HasOutputComp)
+            {
                 string type = Query("OUTP:TYPE?").Trim().ToUpper();
                 if (type == "H2") details.Compensation = OutputCompensationEnum.High_Always;
                 else if (type.StartsWith("L")) details.Compensation = OutputCompensationEnum.Low;
@@ -441,7 +438,7 @@ namespace HP663xxCtrl
             // 
             WriteString("TRIG:ACQ:SOUR INT;COUNT:VOLT 1;:TRIG:ACQ:COUNT:CURR 1");
             WriteString("SENS:SWE:POIN 2048; TINT 46.8e-6");
-            WriteString("SENS:SWE:OFFS:POIN 0;:SENS:WIND HANN");
+            WriteString("SENS:SWE:OFFS:POIN 0;:SENS:WIND " + Window);
             
             // Channel currents and voltages
             ret.V = QuerySingleDouble("MEAS:VOLT?");
@@ -503,7 +500,7 @@ namespace HP663xxCtrl
 
             if (mode == SenseModeEnum.DVM && !HasDVM)
             {
-                throw new Exception();
+                throw new NotSupportedException("This model has no DVM.");
             }
 
             if (IsOutput2Log(channel, mode))
@@ -731,7 +728,11 @@ namespace HP663xxCtrl
         {
             if (triggerCount * numPoints > 4096)
             {
-                throw new InvalidOperationException();
+                throw new InvalidOperationException("More than 4096 points in one measurement.");
+            }
+            if (numPoints + triggerOffset < 1)
+            {
+                throw new InvalidOperationException("The trigger offset must not go back more than the number of points.");
             }
 
             string modeString;
@@ -802,6 +803,13 @@ namespace HP663xxCtrl
 
                 WriteString("TRIG:ACQ:SOURCE INT");
                 WriteString("ABORT;*WAI");
+
+                // Without this a refused level leaves the old one, and the wait may never end
+                string refused = GetNewErrors();
+                if (refused != "")
+                {
+                    throw new InvalidOperationException("The instrument did not accept the trigger settings: " + refused);
+                }
                 WriteString("INIT:NAME ACQ");
             }
 
@@ -909,7 +917,9 @@ namespace HP663xxCtrl
                 WriteString("DISPLAY:MODE TEXT");
             }
 
-            WriteString("DISP:TEXT " + "'" + text + "'");
+            // The instrument refuses more than 19 characters (and shows 14)
+            text = text.Replace("'", "");
+            WriteString("DISP:TEXT '" + (text.Length > 19 ? text.Substring(0, 19) : text) + "'");
         }
         
         public override void SetDisplayState(DisplayState state)
@@ -928,6 +938,18 @@ namespace HP663xxCtrl
 
         // Usually use low capacitance mode, so it's always stable. Manual says high requires C_in >5uF
         public override void SetOutputCompensation(OutputCompensationEnum comp) {
+            if (HasLocalRemoteComp)
+            {
+                switch (comp)
+                {
+                    case OutputCompensationEnum.Low: WriteString("OUTPUT:COMP:MODE LLOCAL"); break;
+                    case OutputCompensationEnum.High: WriteString("OUTPUT:COMP:MODE HREMOTE"); break;
+                    case OutputCompensationEnum.High_Local: WriteString("OUTPUT:COMP:MODE HLOCAL"); break;
+                    case OutputCompensationEnum.Low_Remote: WriteString("OUTPUT:COMP:MODE LREMOTE"); break;
+                }
+                return;
+            }
+
             switch (comp)
             {
                 case OutputCompensationEnum.High:
@@ -967,7 +989,7 @@ namespace HP663xxCtrl
 
                 default:
                 {
-                    ret = new double[] { 0.02, 1 };
+                    ret = new double[] { 0.02, 3 };
                 } break;
             }
 

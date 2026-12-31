@@ -30,7 +30,9 @@ namespace HP663xxCtrl {
     public enum OutputCompensationEnum {
         Low,
         High,
-        High_Always /* H2 mode, high when instrument is on the first time. */
+        High_Always, /* H2 mode, high when instrument is on the first time. */
+        High_Local, /* 66319 and 66321: High is for remote sensing, Low for local */
+        Low_Remote
     }
     public enum CurrentDetectorEnum {
         DC,
@@ -125,6 +127,8 @@ namespace HP663xxCtrl {
 
         bool HasHighAlwaysComp { get; } // has the "H2" compensation mode
 
+        bool HasLocalRemoteComp { get; } // has the four modes of the 66319 and 66321
+
         bool HasSenseProtection { get; } // can detect open sense leads
 
         bool HasAcquisition { get; } // StartMeasure and EndMeasure work
@@ -162,6 +166,9 @@ namespace HP663xxCtrl {
         void RestoreOutState(OutputEnum selectedChannel);
 
         string GetSystemErrorStr();
+
+        // The errors since the last time, "" when there are none
+        string GetNewErrors();
 
         void ProgramOp(ProgramOpType type, int programID);
 

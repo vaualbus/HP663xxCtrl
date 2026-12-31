@@ -274,6 +274,57 @@ namespace HP663xxCtrl.Tests
             w.Stop();
         }
 
+        static void TestRefused()
+        {
+            Console.WriteLine("Settings the firmware refuses");
+            TestWorker w = new TestWorker(A66319D).Start();
+            w.Fake.RefuseOn = "VOLT 99";
+            Apply(w, 99, true, false, false, 0, true);
+            Wait(() => w.Errors.Count == 1 && w.Errors[0].Contains("-222"), "Apply out of range is reported");
+            w.Fake.RefuseOn = null;
+            int start = w.Fake.Commands().Length;
+            w.SendTextToDisplay("it's more than nineteen characters");
+            Wait(() => Find(w.Fake.Commands(), "DISP:TEXT 'its more than ninet'", start) >= 0, "text cut to what the instrument accepts");
+
+            var details = Acquisition(TriggerSlopeEnum.Positive);
+            details.SegmentCount = 150;
+            w.RequestAcquire(details);
+            WaitFor(w, "TRIG:ACQ:COUNT:CURR 100", "150 segments: trigger count up to 100");
+            WaitFor(w, "TRIG:ACQ:COUNT:CURR 50", "then the other 50");
+            details.SegmentCount = 1;
+            details.SampleOffset = -4;
+            int errors = w.Errors.Count;
+            w.RequestAcquire(details);
+            Wait(() => w.Errors.Count == errors + 1 && w.Errors[errors].Contains("offset"), "offset before the first point refused at once");
+            details.SampleOffset = 0;
+            w.Fake.RefuseOn = "TRIG:ACQ:LEVEL";
+            start = w.Fake.Commands().Length;
+            w.RequestAcquire(details);
+            Wait(() => w.Errors.Count == errors + 2, "refused trigger level reported");
+            Check(Find(w.Fake.Commands(), "INIT:NAME ACQ", start) < 0, "and the measurement not started");
+            w.Fake.RefuseOn = null;
+
+            w.SetMeasureWindowType(MeasWindowType.Rect);
+            WaitFor(w, "SENS:WIND RECT", "window sent");
+            start = w.Fake.Commands().Length;
+            Wait(() => Find(w.Fake.Commands(), "SENS:SWE:OFFS:POIN 0;:SENS:WIND RECT", start) >= 0, "the readings keep the chosen window");
+            w.Stop();
+
+            Console.WriteLine("Compensation of the 66319D");
+            foreach (string mode in new[] { "LLOCAL", "HREMOTE", "HLOCAL", "LREMOTE" })
+            {
+                var fake = new FakeInstrument(A66319D) { CompMode = mode };
+                var d = new HP663xx(fake.Session);
+                d.SetOutputCompensation(d.ReadProgramDetails().Compensation.Value);
+                Check(Find(fake.Commands(), "OUTPUT:COMP:MODE " + mode) >= 0, mode + " read and sent back the same");
+            }
+
+            Console.WriteLine("Current range list");
+            Check(MainWindowVm.RangeIndex(new double[] { 0.02, 1, 3 }, 3.07125) == 2, "3.07 A is the 3 A range");
+            Check(MainWindowVm.RangeIndex(new double[] { 0.02, 1, 3 }, 1) == 1, "1 A");
+            Check(MainWindowVm.RangeIndex(new double[] { 0.02, 1, 3 }, 0.02) == 0, "20 mA");
+        }
+
         static void TestErrors()
         {
             Console.WriteLine("One timeout");
@@ -447,6 +498,7 @@ namespace HP663xxCtrl.Tests
                 { "apply", TestApply },
                 { "acquire", TestResetAndAcquire },
                 { "logging", TestLogging },
+                { "refused", TestRefused },
                 { "errors", TestErrors },
                 { "models", TestOtherModels },
                 { "off", TestOutputsOff },

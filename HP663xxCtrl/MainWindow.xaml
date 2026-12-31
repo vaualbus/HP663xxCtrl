@@ -232,10 +232,13 @@
                                 <ComboBoxItem Tag="Rect" Content="Rectangular"/>
                             </ComboBox>
                             <TextBlock Grid.Row="3" Text="Output compensation" VerticalAlignment="Center"/>
-                            <ComboBox x:Name="OutCompMode" Grid.Row="3" Grid.Column="1" SelectedIndex="0" IsEnabled="{Binding HasOutputComp}" SelectionChanged="OutCompMode_SelectionChanged">
+                            <ComboBox x:Name="OutCompMode" Grid.Row="3" Grid.Column="1" SelectedIndex="0" IsEnabled="{Binding HasOutputComp}"
+                                      ToolTip="Low: slow, stable with any load. High: fast, needs a capacitor at the load. On the 66319 and 66321 Low is for local sensing and High for remote sensing." SelectionChanged="OutCompMode_SelectionChanged">
                                 <ComboBoxItem Tag="Low" Content="Low"/>
                                 <ComboBoxItem Tag="High" Content="High"/>
-                                <ComboBoxItem Tag="High_Always" Content="High always" IsEnabled="{Binding HasHighAlwaysComp}"/>
+                                <ComboBoxItem Tag="High_Always" Content="High always" Visibility="{Binding HasHighAlwaysComp, Converter={StaticResource BoolToVisibility}}"/>
+                                <ComboBoxItem Tag="High_Local" Content="High, local sense" Visibility="{Binding HasLocalRemoteComp, Converter={StaticResource BoolToVisibility}}"/>
+                                <ComboBoxItem Tag="Low_Remote" Content="Low, remote sense" Visibility="{Binding HasLocalRemoteComp, Converter={StaticResource BoolToVisibility}}"/>
                             </ComboBox>
                             <CheckBox x:Name="SenseProtectionCheckbox" Grid.Row="4" Grid.ColumnSpan="2" Content="Open sense lead protection" Margin="0,8,0,4"
                                       Visibility="{Binding HasSenseProtection, Converter={StaticResource BoolToVisibility}}" Click="SenseProtectionCheckbox_Click"
@@ -330,7 +333,7 @@
                                         </StackPanel>
                                         <StackPanel Margin="0,0,8,0" Width="80">
                                             <TextBlock Text="Offset (points)" Style="{StaticResource FieldLabel}"/>
-                                            <numericInput:IntBox Value="{Binding TriggerOffset}" MinValue="-2000" MaxValue="2000000000"/>
+                                            <numericInput:IntBox Value="{Binding TriggerOffset}" MinValue="-4095" MaxValue="2000000000"/>
                                         </StackPanel>
                                     </WrapPanel>
                                 </StackPanel>

@@ -67,6 +67,11 @@ namespace HP663xxCtrl  {
             get { return _HasHighAlwaysComp; }
             set { Set(ref _HasHighAlwaysComp, value); }
         }
+        bool _HasLocalRemoteComp;
+        public bool HasLocalRemoteComp {
+            get { return _HasLocalRemoteComp; }
+            set { Set(ref _HasLocalRemoteComp, value); }
+        }
         bool _HasSenseProtection;
         public bool HasSenseProtection {
             get { return _HasSenseProtection; }
@@ -184,6 +189,17 @@ namespace HP663xxCtrl  {
                 details.I2 = I2;
             }
             return details;
+        }
+
+        // The range in the list nearest to what the instrument answers: its full
+        // scale, 3.07 for the 3 A range. -1 for an empty list.
+        public static int RangeIndex(double[] ranges, double value) {
+            int best = -1;
+            for (int i = 0; i < ranges.Length; i++) {
+                if (best < 0 || Math.Abs(ranges[i] - value) < Math.Abs(ranges[best] - value))
+                    best = i;
+            }
+            return best;
         }
 
         // True when a protection has switched output 1 off.
