@@ -1,0 +1,143 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Runtime.Remoting.Messaging;
+using System.Runtime.Remoting.Proxies;
+using System.Threading;
+using Ivi.Visa;
+
+namespace HP663xxCtrl.Tests
+{
+    // Stands in for a VISA session: records every command and invents the answers.
+    class FakeInstrument
+    {
+        public readonly List<string> Log = new List<string>();
+        public string Idn;
+        public bool Dead;              // stops answering
+        public bool AsciiFormat;       // state of FORMAT, *RST puts it back to ASCII
+        public string FailOn;          // a command containing this times out, once
+        public bool Disposed;
+        public bool OverlapSeen;       // two threads used the session
+        public IMessageBasedSession Session;
+
+        private string last = "";
+        private int user;
+        private int lastThread;
+
+        public FakeInstrument(string idn)
+        {
+            Idn = idn;
+            AsciiFormat = true;
+            object io = new Proxy(typeof(IMessageBasedFormattedIO), FormattedIO).GetTransparentProxy();
+            object raw = new Proxy(typeof(IMessageBasedRawIO), RawIO).GetTransparentProxy();
+            Session = (IMessageBasedSession)new Proxy(typeof(IMessageBasedSession), delegate (string name, object[] args)
+            {
+                if (name == "get_FormattedIO") return io;
+                if (name == "get_RawIO") return raw;
+                if (name == "ReadStatusByte") return (StatusByteFlags)(Dead ? 0 : 16);
+                if (name == "Dispose") Disposed = true;
+                return null;
+            }).GetTransparentProxy();
+        }
+
+        public string[] Commands()
+        {
+            lock (Log) { return Log.ToArray(); }
+        }
+
+        private object RawIO(string name, object[] args)
+        {
+            throw new TimeoutException("no data log data");
+        }
+
+        private object FormattedIO(string name, object[] args)
+        {
+            int thread = Thread.CurrentThread.ManagedThreadId;
+            if (lastThread != 0 && lastThread != thread) OverlapSeen = true;
+            lastThread = thread;
+            if (Interlocked.Exchange(ref user, 1) == 1) OverlapSeen = true;
+            try
+            {
+                if (name == "WriteLine")
+                {
+                    last = (string)args[0];
+                    lock (Log) { Log.Add(last); }
+                    if (last.StartsWith("*RST")) AsciiFormat = true;
+                    if (last.StartsWith("FORMAT REAL")) AsciiFormat = false;
+                    return null;
+                }
+                if (Dead) throw new TimeoutException("timeout");
+                if (FailOn != null && last.Contains(FailOn))
+                {
+                    FailOn = null;
+                    throw new TimeoutException("timeout");
+                }
+                if (name == "ReadBinaryBlockOfSingle")
+                {
+                    if (AsciiFormat) throw new FormatException("not a binary block");
+                    return new float[] { 1, 2, 3, 4 };
+                }
+                if (name == "ReadLine") return Answer(last) + "\n";
+                throw new NotSupportedException(name);
+            }
+            finally
+            {
+                user = 0;
+            }
+        }
+
+        private string Answer(string cmd)
+        {
+            string upper = cmd.ToUpper();
+            if (upper.StartsWith("*IDN")) return Idn;
+            if (upper.StartsWith("SYST") && upper.Contains("ERR")) return "+0,\"No error\"";
+            if (upper.StartsWith("CONF:DLOG?")) return "CURR,3,ACDC,0.0050076,1024,IMM";
+            if (upper.Contains("DET") && upper.EndsWith("?")) return "ACDC";
+            if (upper.Contains("TINT?")) return "1.56E-5";
+            if (upper.StartsWith("DIAG:PEEK"))
+            {
+                string words = "";
+                foreach (string part in cmd.Split(';'))
+                {
+                    uint address = Convert.ToUInt32(part.Substring(part.IndexOf("#H") + 2), 16);
+                    words += (words == "" ? "" : ";") + "#H" + (0x62000000 + address).ToString("X8");
+                }
+                return words;
+            }
+            string answer = "";
+            foreach (char c in cmd)
+            {
+                if (c == '?') answer += (answer == "" ? "" : ";") + "1";
+            }
+            return answer;
+        }
+    }
+
+    // Implements a VISA interface without writing its hundred members.
+    class Proxy : RealProxy
+    {
+        private readonly Func<string, object[], object> handler;
+
+        public Proxy(Type type, Func<string, object[], object> handler) : base(type)
+        {
+            this.handler = handler;
+        }
+
+        public override IMessage Invoke(IMessage message)
+        {
+            var call = (IMethodCallMessage)message;
+            object result;
+            try
+            {
+                result = handler(call.MethodName, call.InArgs);
+            }
+            catch (Exception ex)
+            {
+                return new ReturnMessage(ex, call);
+            }
+            Type type = ((MethodInfo)call.MethodBase).ReturnType;
+            if (result == null && type.IsValueType && type != typeof(void)) result = Activator.CreateInstance(type);
+            return new ReturnMessage(result, null, 0, call.LogicalCallContext, call);
+        }
+    }
+}
