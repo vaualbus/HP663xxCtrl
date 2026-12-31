@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.Remoting.Messaging;
@@ -72,7 +72,7 @@ namespace HP663xxCtrl.Tests
                     FailOn = null;
                     throw new TimeoutException("timeout");
                 }
-                if (name == "ReadBinaryBlockOfSingle")
+                if (name == "ReadLineBinaryBlockOfSingle")
                 {
                     if (AsciiFormat) throw new FormatException("not a binary block");
                     return new float[] { 1, 2, 3, 4 };
@@ -93,6 +93,7 @@ namespace HP663xxCtrl.Tests
             if (upper.StartsWith("SYST") && upper.Contains("ERR")) return "+0,\"No error\"";
             if (upper.StartsWith("CONF:DLOG?")) return "CURR,3,ACDC,0.0050076,1024,IMM";
             if (upper.Contains("DET") && upper.EndsWith("?")) return "ACDC";
+            if (upper == "OUTP:TYPE?") return "HIGH";
             if (upper.Contains("TINT?")) return "1.56E-5";
             if (upper.StartsWith("DIAG:PEEK"))
             {

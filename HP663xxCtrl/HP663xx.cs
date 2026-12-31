@@ -104,6 +104,15 @@ namespace HP663xxCtrl
 
         public bool HasAcquisition { get { return true; } }
 
+        // Off by default in the instrument, and only for remote sensing: with
+        // nothing on the sense terminals it switches output 1 off.
+        public bool HasSenseProtection { get; private set; }
+
+        public void SetSenseProtection(bool enabled)
+        {
+            WriteString("SENSe:PROTection:STAT " + (enabled ? "ON" : "OFF"));
+        }
+
         // Shortest data log period that does not overrun the instrument buffer,
         // the minimum of the Agilent 14565 software.
         private const double MinDLogPeriod = 0.0050076;
@@ -313,7 +322,7 @@ namespace HP663xxCtrl
                                  (CurrentModel == Models.Model_66319B || CurrentModel == Models.Model_66319D);
                     HasTwoMeasureChannels = false;
 
-                    WriteString("SENSe:PROTection:STAT ON");
+                    HasSenseProtection = true;
                 }
                 break;
             }
@@ -351,10 +360,6 @@ namespace HP663xxCtrl
             WriteString("STAT:PRES");
             WriteString("*SRE 0");
             WriteString("*ESE 0");
-            if (HasOutputComp)
-            {
-                WriteString("SENSe:PROTection:STAT ON");
-            }
             SetupSession();
         }
 
@@ -383,7 +388,7 @@ namespace HP663xxCtrl
                 HasDVM = HasDVM,
                 HasOutput2 = HasOutput2,
                 HasOVP = this.HasOVP,
-                ID = Query("*IDN?"),
+                ID = Query("*IDN?").Trim(),
                 swVersion = swVersion
             };
 
@@ -409,6 +414,20 @@ namespace HP663xxCtrl
                 case "DC": { details.Detector = CurrentDetectorEnum.DC; } break;
                 case "ACDC": { details.Detector = CurrentDetectorEnum.ACDC; } break;
                 default: { throw new Exception(); }
+            }
+
+            if (HasSenseProtection)
+            {
+                details.SenseProtection = Query("SENS:PROT:STAT?").Trim() == "1";
+            }
+
+            if (HasOutputComp)
+            {
+                // LOW, HIGH or H2, and LLOCAL, HREMOTE... on the 66319/66321
+                string type = Query("OUTP:TYPE?").Trim().ToUpper();
+                if (type == "H2") details.Compensation = OutputCompensationEnum.High_Always;
+                else if (type.StartsWith("L")) details.Compensation = OutputCompensationEnum.Low;
+                else details.Compensation = OutputCompensationEnum.High;
             }
 
             return details;
@@ -876,7 +895,8 @@ namespace HP663xxCtrl
             }
             else
             {
-                data = dev.FormattedIO.ReadBinaryBlockOfSingle();
+                // The whole line: a newline left behind breaks the next query
+                data = dev.FormattedIO.ReadLineBinaryBlockOfSingle();
             }
 
             int numPoints = data.Length / triggerCount;
@@ -1070,7 +1090,7 @@ namespace HP663xxCtrl
         public string GetSystemErrorStr()
         {
 
-            string firstError = Query("SYST:ERR?");
+            string firstError = Query("SYST:ERR?").Trim();
 
             //
             // TODO parse all errors not only the first one!

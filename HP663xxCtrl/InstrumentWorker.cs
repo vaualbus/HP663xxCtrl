@@ -31,7 +31,8 @@ namespace HP663xxCtrl
             ResetInstrument,
             ReadProgramDetails,
             GetErrors,
-            OutputsOff
+            OutputsOff,
+            SetSenseProtection
         }
         private struct Command
         {
@@ -76,6 +77,7 @@ namespace HP663xxCtrl
             public int  NumOfPresetPrograms;
             public bool HasHighAlwaysComp;
             public bool HasAcquisition;
+            public bool HasSenseProtection;
         }
 
         //
@@ -131,7 +133,8 @@ namespace HP663xxCtrl
                 HasSeprateEnableChannels = HasSeprateEnableChannels,
                 NumOfPresetPrograms = NumOfPresetPrograms,
                 HasHighAlwaysComp = dev != null && dev.HasHighAlwaysComp,
-                HasAcquisition = dev != null && dev.HasAcquisition
+                HasAcquisition = dev != null && dev.HasAcquisition,
+                HasSenseProtection = dev != null && dev.HasSenseProtection
             };
         }
 
@@ -558,6 +561,11 @@ namespace HP663xxCtrl
             EventQueue.Add(new Command() { cmd = CommandEnum.OutputsOff });
         }
 
+        public void RequestSenseProtection(bool enabled)
+        {
+            EventQueue.Add(new Command() { cmd = CommandEnum.SetSenseProtection, arg1 = enabled });
+        }
+
         public void RequestErrors()
         {
             EventQueue.Add(new Command() { cmd = CommandEnum.GetErrors });
@@ -803,6 +811,10 @@ namespace HP663xxCtrl
                         Thread.Sleep(500); // time to set up
                         ReadProgramDetails();
                     }
+                    break;
+                case CommandEnum.SetSenseProtection:
+                    dev.SetSenseProtection((bool)cmd.arg1);
+                    LastProgramDetails.SenseProtection = (bool)cmd.arg1;
                     break;
                 case CommandEnum.OutputsOff:
                     DoOutputsOff();

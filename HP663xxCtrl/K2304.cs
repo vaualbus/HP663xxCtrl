@@ -25,6 +25,13 @@ namespace HP663xxCtrl {
         // measurements work in another way and are not written yet.
         public bool HasAcquisition => false;
 
+        public bool HasSenseProtection => false;
+
+        public void SetSenseProtection(bool enabled)
+        {
+            throw new NotSupportedException("No open sense lead protection on this instrument.");
+        }
+
         public void Recover()
         {
             dev.Clear();

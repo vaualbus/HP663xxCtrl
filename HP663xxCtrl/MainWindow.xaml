@@ -1,4 +1,4 @@
-<Window
+﻿<Window
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:zed="clr-namespace:ZedGraph;assembly=ZedGraph"
@@ -217,6 +217,7 @@
                                 <RowDefinition Height="34"/>
                                 <RowDefinition Height="34"/>
                                 <RowDefinition Height="34"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
                             <TextBlock Text="Current range" VerticalAlignment="Center"/>
                             <ComboBox x:Name="CurrentRangeComboBox" Grid.Column="1" ItemsSource="{Binding I1Ranges}" SelectionChanged="CurrentRange_SelectionChanged"/>
@@ -236,6 +237,9 @@
                                 <ComboBoxItem Tag="High" Content="High"/>
                                 <ComboBoxItem Tag="High_Always" Content="High always" IsEnabled="{Binding HasHighAlwaysComp}"/>
                             </ComboBox>
+                            <CheckBox x:Name="SenseProtectionCheckbox" Grid.Row="4" Grid.ColumnSpan="2" Content="Open sense lead protection" Margin="0,8,0,4"
+                                      Visibility="{Binding HasSenseProtection, Converter={StaticResource BoolToVisibility}}" Click="SenseProtectionCheckbox_Click"
+                                      ToolTip="Only for remote sensing: output 1 switches off if a sense or load lead is open when it is turned on"/>
                         </Grid>
                     </Expander>
 

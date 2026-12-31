@@ -261,6 +261,7 @@ namespace HP663xxCtrl {
                     VM.HasOutputComp = data.HasOutputCompensation;
                     VM.HasHighAlwaysComp = data.HasHighAlwaysComp;
                     VM.HasTwoMeasureChannels = data.HasTwoMeasureChannels;
+                    VM.HasSenseProtection = data.HasSenseProtection;
                     if (!data.HasTwoMeasureChannels) {
                         AcqOutChannel1.IsChecked = true;
                         LogOutChannel1.IsChecked = true;
@@ -355,7 +356,7 @@ namespace HP663xxCtrl {
         {
             string brush = "OffBrush";
             if (tripped) brush = "BadBrush";
-            else if (on) brush = text.Contains("CC") || text.Contains("UNREG") ? "WarnBrush" : "GoodBrush";
+            else if (on && !text.StartsWith("OFF")) brush = text.Contains("CC") || text.Contains("UNREG") ? "WarnBrush" : "GoodBrush";
             badge.Background = (Brush)FindResource(brush);
             label.Text = text;
         }
@@ -389,6 +390,7 @@ namespace HP663xxCtrl {
         void HandleProgramDetailsReadback(ProgramDetails details) {
             UpdatingControls = true;
             OCPCheckbox.IsChecked = details.OCP;
+            SenseProtectionCheckbox.IsChecked = details.SenseProtection;
             VM.V1 = details.V1;
             VM.I1 = details.I1;
             VM.V2 = details.V2;
@@ -429,6 +431,10 @@ namespace HP663xxCtrl {
                 case CurrentDetectorEnum.DC: ACDCDetectorComboBox.SelectedIndex = 0; break;
                 case CurrentDetectorEnum.ACDC: ACDCDetectorComboBox.SelectedIndex = 1; break;
             }
+
+            // Same order as the list: Low, High, High always
+            if (details.Compensation.HasValue)
+                OutCompMode.SelectedIndex = (int)details.Compensation.Value;
 
             UpdatingControls = false;
             VM.IsWorking = false;
@@ -800,6 +806,12 @@ namespace HP663xxCtrl {
                     case "ACDC": VM.InstWorker.RequestACDCDetector(CurrentDetectorEnum.ACDC); break;
                 }
             }
+        }
+
+        private void SenseProtectionCheckbox_Click(object sender, RoutedEventArgs e)
+        {
+            if (VM.InstWorker != null)
+                VM.InstWorker.RequestSenseProtection(SenseProtectionCheckbox.IsChecked.Value);
         }
 
         private void MeasWindowType_SelectionChanged(object sender, SelectionChangedEventArgs e)

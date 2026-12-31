@@ -105,11 +105,13 @@ namespace HP663xxCtrl {
 
         // And other things that are not actually used during programming, and is implicit to the unit
         public bool HasDVM, HasOutput2, HasOVP;
+        public bool SenseProtection; // switches output 1 off when a sense lead is open
         public string ID;
         public double MaxV1, MaxI1, MaxV2, MaxI2;
         public double I1Range;
         public double[] I1Ranges;
         public CurrentDetectorEnum Detector;
+        public OutputCompensationEnum? Compensation; // null: unknown
 
         public string swVersion;
     }
@@ -123,6 +125,8 @@ namespace HP663xxCtrl {
 
         bool HasHighAlwaysComp { get; } // has the "H2" compensation mode
 
+        bool HasSenseProtection { get; } // can detect open sense leads
+
         bool HasAcquisition { get; } // StartMeasure and EndMeasure work
 
         bool HasTwoMeasureChannels { get;  }
@@ -134,6 +138,7 @@ namespace HP663xxCtrl {
         // Makes the instrument ready for commands again after a failure
         void Recover();
         void SetOCP(bool enabled);
+        void SetSenseProtection(bool enabled);
         void Close(bool goToLocal = true);
         void SetOutputCompensation(OutputCompensationEnum comp);
         void SetCurrentDetector(CurrentDetectorEnum detector);

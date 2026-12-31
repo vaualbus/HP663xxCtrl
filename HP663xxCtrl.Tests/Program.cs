@@ -146,6 +146,11 @@ namespace HP663xxCtrl.Tests
             Check(MainWindowVm.StatusText1(state) == "ON  CV", "constant voltage shown");
             state.Flags.OVP = true;
             Check(MainWindowVm.StatusText1(state).Contains("TRIPPED: OVP"), "OVP trip shown");
+            state.Flags.OVP = false;
+            state.Flags.OpenSenseLead = true;
+            Check(MainWindowVm.StatusText1(state).Contains("TRIPPED: OPEN SENSE"), "open sense lead shown");
+            state.OutputEnabled2 = true;
+            Check(MainWindowVm.StatusText2(state).StartsWith("OFF"), "output 2 is off when output 1 trips");
             state.Flags.OCP2 = true;
             Check(MainWindowVm.StatusText2(state).Contains("TRIPPED: OCP"), "output 2 OCP trip shown");
         }
@@ -263,6 +268,7 @@ namespace HP663xxCtrl.Tests
             w.Stop();
             w = new TestWorker(A66319D).Start();
             Check(!w.LastState.HasHighAlwaysComp, "not offered on 66319D");
+            Check(Find(w.Fake.Commands(), "SENSe:PROTection:STAT O") < 0, "connecting leaves the sense protection alone");
             w.SetDisplayState(DisplayState.OFF);
             WaitFor(w, "DISP:STATE OFF", "display off means off");
             w.Stop();
@@ -347,6 +353,9 @@ namespace HP663xxCtrl.Tests
         [STAThread]
         static int Main(string[] args)
         {
+            if (args.Length >= 2 && args[0] == "real")
+                return RealInstrument.Run(args[1], args.Length > 2 ? args[2] : null);
+
             var tests = new Dictionary<string, Action>
             {
                 { "status", TestStatusText },

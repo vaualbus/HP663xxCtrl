@@ -24,6 +24,13 @@ namespace HP663xxCtrl
 
         public bool HasAcquisition => false; // StartMeasure is not written yet
 
+        public bool HasSenseProtection => false;
+
+        public void SetSenseProtection(bool enabled)
+        {
+            throw new NotSupportedException("No open sense lead protection on this instrument.");
+        }
+
         public void Recover()
         {
             dev.Clear();

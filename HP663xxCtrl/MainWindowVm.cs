@@ -67,6 +67,11 @@ namespace HP663xxCtrl  {
             get { return _HasHighAlwaysComp; }
             set { Set(ref _HasHighAlwaysComp, value); }
         }
+        bool _HasSenseProtection;
+        public bool HasSenseProtection {
+            get { return _HasSenseProtection; }
+            set { Set(ref _HasSenseProtection, value); }
+        }
         bool _HasTwoMeasureChannels;
         public bool HasTwoMeasureChannels {
             get { return _HasTwoMeasureChannels; }
@@ -183,7 +188,8 @@ namespace HP663xxCtrl  {
 
         // True when a protection has switched output 1 off.
         public static bool IsTripped1(InstrumentState state) {
-            return state.Flags.OVP || state.Flags.OCP || state.Flags.OverTemperature || state.Flags.RemoteInhibit;
+            return state.Flags.OVP || state.Flags.OCP || state.Flags.OverTemperature || state.Flags.RemoteInhibit ||
+                   state.Flags.OpenSenseLead;
         }
 
         public static bool IsTripped2(InstrumentState state) {
@@ -198,6 +204,7 @@ namespace HP663xxCtrl  {
                 if (state.Flags.OCP) text += " OCP";
                 if (state.Flags.OverTemperature) text += " OVERTEMP";
                 if (state.Flags.RemoteInhibit) text += " INHIBIT";
+                if (state.Flags.OpenSenseLead) text += " OPEN SENSE";
                 return text;
             }
             if (!state.OutputEnabled1) return "OFF";
@@ -217,6 +224,8 @@ namespace HP663xxCtrl  {
             if (state.Flags.Unregulated2) return "UNREGULATED";
             if (state.Flags.CC2) return "ON  CC";
             if (state.Flags.CV2) return "ON  CV";
+            // A trip of output 1 cuts output 2 too, and its setting stays on
+            if (IsTripped1(state)) return "OFF: OUTPUT 1 TRIPPED";
             return "ON";
         }
 

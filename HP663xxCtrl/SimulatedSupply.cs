@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
@@ -32,6 +32,7 @@ namespace HP663xxCtrl
         public bool HasOVP { get { return true; } }
         public bool HasOutputComp { get { return true; } }
         public bool HasHighAlwaysComp { get { return false; } }
+        public bool HasSenseProtection { get { return true; } }
         public bool HasAcquisition { get { return true; } }
         public bool HasTwoMeasureChannels { get { return false; } }
         public int NumOfPresets { get { return presets.Length; } }
@@ -54,19 +55,20 @@ namespace HP663xxCtrl
             set.OVPVal = 22;
             set.I1 = 0.3;
             set.I2 = 0.15;
-            set.MaxV1 = 15.535;
+            set.MaxV1 = 15.356;
             set.MaxI1 = 3.0712;
             set.MaxV2 = 12.25;
             set.MaxI2 = 1.52;
             set.I1Ranges = new double[] { 0.02, 1, 3 };
             set.I1Range = 3;
             set.Detector = CurrentDetectorEnum.ACDC;
+            set.Compensation = OutputCompensationEnum.High;
             ClearProtection();
         }
 
         public void Recover() { }
         public void Close(bool goToLocal = true) { }
-        public void SetOutputCompensation(OutputCompensationEnum comp) { }
+        public void SetOutputCompensation(OutputCompensationEnum comp) { set.Compensation = comp; }
         public void SetDisplayState(DisplayState state) { }
         public void SetDisplayText(string val, bool clearIt = false) { }
         public void SetMeasureWindowType(MeasWindowType type) { }
@@ -75,6 +77,7 @@ namespace HP663xxCtrl
         public string GetSystemErrorStr() { return "+0,\"No error\""; }
 
         public void SetOCP(bool enabled) { set.OCP = enabled; }
+        public void SetSenseProtection(bool enabled) { set.SenseProtection = enabled; }
         public void SetCurrentDetector(CurrentDetectorEnum detector) { set.Detector = detector; }
         public void SetCurrentRange(double range) { set.I1Range = range; }
 
