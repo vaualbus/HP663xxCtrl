@@ -46,6 +46,9 @@ namespace HP663xxCtrl.Tests
             lock (Log) { return Log.ToArray(); }
         }
 
+        public string DLogConfig = "CURR,3,ACDC,0.0050076,1024,IMM"; // of the last CONF:DLOG
+        public bool RefuseDLogConfig;
+        public bool SplitNewline; // the newline of a block comes in a read of its own
         public Queue<byte[]> DLogBlocks = new Queue<byte[]>(); // answers to FETC:ARR:DLOG?
         private byte[] block;
 
@@ -76,9 +79,14 @@ namespace HP663xxCtrl.Tests
                     block = DLogBlocks.Dequeue();
                     return new byte[] { block[0] };
                 }
-                var rest = new byte[block.Length - 1];
+                if (block.Length == 1)
+                {
+                    block = null;
+                    return new byte[] { 10 };
+                }
+                var rest = new byte[block.Length - (SplitNewline ? 2 : 1)];
                 Array.Copy(block, 1, rest, 0, rest.Length);
-                block = null;
+                block = SplitNewline ? new byte[] { 10 } : null;
                 return rest;
             }
             throw new TimeoutException("no data log data");
@@ -96,6 +104,7 @@ namespace HP663xxCtrl.Tests
                 {
                     last = (string)args[0];
                     lock (Log) { Log.Add(last); }
+                    if (last.StartsWith("CONF:DLOG ") && !RefuseDLogConfig) DLogConfig = last.Substring(10);
                     if (last.StartsWith("*RST")) AsciiFormat = true;
                     if (last.StartsWith("FORMAT REAL")) AsciiFormat = false;
                     return null;
@@ -128,7 +137,7 @@ namespace HP663xxCtrl.Tests
             {
                 return ErrorQueue.Count > 0 ? ErrorQueue.Dequeue() : "+0,\"No error\"";
             }
-            if (upper.StartsWith("CONF:DLOG?")) return "CURR,3,ACDC,0.0050076,1024,IMM";
+            if (upper.StartsWith("CONF:DLOG?")) return DLogConfig;
             if (upper.Contains("DET") && upper.EndsWith("?")) return "ACDC";
             if (upper == "MEAS:CURR2?") return "0.5";
             if (upper == "OUTP:TYPE?") return "HIGH";

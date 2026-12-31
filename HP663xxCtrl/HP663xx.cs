@@ -164,7 +164,7 @@ namespace HP663xxCtrl
             i += lenLen;
            
             // If more data is needed?
-            int expectedTotalLen = i + len;
+            int expectedTotalLen = i + len + 1; // and the newline, or the next answer starts with it
             while (x.Length < expectedTotalLen)
             {
                 x = x.Concat(dev.RawIO.Read()).ToArray();
@@ -542,6 +542,12 @@ namespace HP663xxCtrl
                     modeString, currRange, detector, interval));
 
                 var dlogConfReadback = QueryString("CONF:DLOG?");
+                string logged = dlogConfReadback[0].Trim().ToUpper();
+                if (!logged.StartsWith(modeString) && (logged.StartsWith("VOLT") || logged.StartsWith("CURR") || logged.StartsWith("DVM")))
+                {
+                    // Refused as a whole, and the log would measure something else
+                    throw new InvalidOperationException("The instrument did not accept the log settings: " + GetSystemErrorStr());
+                }
                 DLogPeriod = double.Parse(dlogConfReadback[3], CI);
                 WriteString("INIT:NAME DLOG");
                 WriteString("TRIG:ACQ");
@@ -622,9 +628,9 @@ namespace HP663xxCtrl
                     for (int i = 3, n = 0; i < data.Length; i += 3, n++)
                     {
                         ret = new LoggerDatapoint();
-                        ret.Mean = data[i];
-                        ret.Min = data[i + 1];
-                        ret.Max = data[i + 2];
+                        ret.Mean = Reading(data[i]);
+                        ret.Min = Reading(data[i + 1]);
+                        ret.Max = Reading(data[i + 2]);
                         ret.RMS = double.NaN;
                         // DLOG doesn't report Low/High envelope; leave as NaN (not 0.0) so
                         // the graph/CSV export correctly treat them as "not measured".
@@ -828,7 +834,7 @@ namespace HP663xxCtrl
             {
                 res.Data[i] = data.Skip(numPoints * i)
                     .Take(numPoints)
-                    .Select(x => (double) x)
+                    .Select(x => Reading(x))
                     .ToArray();
             }
 

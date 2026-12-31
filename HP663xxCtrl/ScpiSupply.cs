@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.Linq;
 using Ivi.Visa;
@@ -72,7 +72,14 @@ namespace HP663xxCtrl
 
         protected double[] QueryDouble(string cmd)
         {
-            return QueryString(cmd).Select(x => double.Parse(x, CI)).ToArray();
+            return QueryString(cmd).Select(x => Reading(double.Parse(x, CI))).ToArray();
+        }
+
+        // A measurement over the range comes as 9.91E+37: infinity here, which the
+        // graph leaves out. As a number it flattens all the rest onto zero.
+        protected static double Reading(double value)
+        {
+            return Math.Abs(value) > 9e37 ? double.PositiveInfinity : value;
         }
 
         protected double QuerySingleDouble(string cmd)

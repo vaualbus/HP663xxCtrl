@@ -197,6 +197,11 @@ namespace HP663xxCtrl  {
         }
 
         // Text of the badge of output 1
+        // "OVER" for a reading over the measuring range
+        public static string ReadingText(double value, string format) {
+            return double.IsInfinity(value) ? "OVER" : value.ToString(format);
+        }
+
         public static string StatusText1(InstrumentState state) {
             if (IsTripped1(state)) {
                 string text = "TRIPPED:";

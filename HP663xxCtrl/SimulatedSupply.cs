@@ -150,7 +150,11 @@ namespace HP663xxCtrl
 
         private double Sample(SenseModeEnum mode, double t)
         {
-            if (mode == SenseModeEnum.CURRENT) return LoadCurrent(t);
+            if (mode == SenseModeEnum.CURRENT)
+            {
+                double current = LoadCurrent(t);
+                return current > set.I1Range * 1.02 ? double.PositiveInfinity : current;
+            }
             if (mode == SenseModeEnum.VOLTAGE) return LoadVoltage(t);
             return 1.234 + Noise(1e-3); // DVM
         }

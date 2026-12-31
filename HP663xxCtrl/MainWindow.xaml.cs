@@ -331,27 +331,27 @@ namespace HP663xxCtrl {
 
         private void UpdateStateLabels(InstrumentState state)
         {
-            Ch1VLabel.Text = state.V.ToString("F3");
+            Ch1VLabel.Text = MainWindowVm.ReadingText(state.V, "F3");
             if (state.IRange > 1.1)
             {
-                Ch1ILabel.Text = state.I.ToString("F4");
+                Ch1ILabel.Text = MainWindowVm.ReadingText(state.I, "F4");
                 Ch1IUnit.Text = "A";
             }
             else
             {
-                Ch1ILabel.Text = (state.I * 1000).ToString("F3");
+                Ch1ILabel.Text = MainWindowVm.ReadingText(state.I * 1000, "F3");
                 Ch1IUnit.Text = "mA";
             }
             ShowBadge(Ch1Badge, Ch1StatusLabel, MainWindowVm.StatusText1(state), state.OutputEnabled1, MainWindowVm.IsTripped1(state));
 
             if (!double.IsNaN(state.V2))
             {
-                Ch2VLabel.Text = state.V2.ToString("F3");
-                Ch2ILabel.Text = state.I2.ToString("F4"); // Always in amps
+                Ch2VLabel.Text = MainWindowVm.ReadingText(state.V2, "F3");
+                Ch2ILabel.Text = MainWindowVm.ReadingText(state.I2, "F4"); // Always in amps
             }
             ShowBadge(Ch2Badge, Ch2StatusLabel, MainWindowVm.StatusText2(state), state.OutputEnabled2, MainWindowVm.IsTripped2(state));
 
-            DVMVLabel.Text = state.DVM.ToString("F3");
+            DVMVLabel.Text = MainWindowVm.ReadingText(state.DVM, "F3");
         }
 
         // Grey: off. Green: regulating the voltage. Orange: current limit or not regulated. Red: tripped.
@@ -373,6 +373,8 @@ namespace HP663xxCtrl {
             if (result.Data != null)
             {
                 AcqDataRecord.DataSeries.AddRange(result.Data);
+                if (result.Data.Any(x => x.Any(double.IsInfinity)))
+                    ShowOverRange();
             }
 
             var curveColor = CurveColors[currentColorIdx++ % (CurveColors.Length)];
@@ -470,6 +472,9 @@ namespace HP663xxCtrl {
             // logging at short intervals (many points arrive per batch).
             foreach (var dp in points)
             {
+                // The graph leaves a gap there
+                if (double.IsInfinity(dp.Mean) || double.IsInfinity(dp.Min) || double.IsInfinity(dp.Max))
+                    ShowOverRange();
                 if (!double.IsNaN(dp.Min))
                     zgc.GraphPane.CurveList[0].AddPoint(
                         dp.t, dp.Min);
@@ -493,6 +498,10 @@ namespace HP663xxCtrl {
             zgc.Invalidate();
         }
 
+        private void ShowOverRange() {
+            ErrorLog.Text = "Some readings are over the measuring range and not drawn: choose a higher current range in Measurement settings.";
+        }
+
         private void LogButton_Click(object sender, RoutedEventArgs e) {
             if (VM.InstWorker == null)
                 return;
@@ -507,6 +516,7 @@ namespace HP663xxCtrl {
             for (int i = 0; i < names.Length; i++)
                 zgc.GraphPane.AddCurve(names[i], new double[0], new double[0], CurveColors[i], SymbolType.None).Line.Width = CurveWidth;
             ZedgraphLoggingMode = true;
+            ErrorLog.Text = "";
             ShowLogCurves();
 
             SenseModeEnum mode;
@@ -650,7 +660,7 @@ namespace HP663xxCtrl {
                         {
                             if (i < curves[c].Points.Count)
                             {
-                                values[c] = curves[c].Points[i].Y.ToString(CultureInfo.CurrentCulture);
+                                values[c] = MainWindowVm.ReadingText(curves[c].Points[i].Y, "");
                                 if (double.IsNaN(t))
                                 {
                                     t = curves[c].Points[i].X;
@@ -727,7 +737,7 @@ namespace HP663xxCtrl {
                     for (int i = 0; i < AcqDataRecord.DataSeries[0].Length; i++) {
                         sw.Write(t.ToString() + sep);
                         sw.WriteLine(String.Join(sep,
-                            AcqDataRecord.DataSeries.Select(x => x[i].ToString())));
+                            AcqDataRecord.DataSeries.Select(x => MainWindowVm.ReadingText(x[i], ""))));
                         t += AcqDataRecord.SamplingPeriod;
                     }
                 }

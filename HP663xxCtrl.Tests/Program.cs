@@ -230,6 +230,36 @@ namespace HP663xxCtrl.Tests
             w.StopAcquireRequested = true;
             w.Stop();
 
+            Console.WriteLine("Data log over the range");
+            w = new TestWorker(A66319D);
+            w.Fake.SplitNewline = true;
+            w.Fake.DLogBlocks.Enqueue(FakeInstrument.DLogBlock(0.5f, 9.91e37f));
+            w.Fake.DLogBlocks.Enqueue(FakeInstrument.DLogBlock(0.75f));
+            var log2 = new List<LoggerDatapoint>();
+            w.LogerDatapointAcquired += (s, e) => { lock (log2) log2.AddRange(e); };
+            w.Start();
+            w.RequestLog(OutputEnum.Output_1, SenseModeEnum.CURRENT, 0);
+            Wait(() => { lock (log2) return log2.Count >= 3; }, "points received, the newline in a read of its own");
+            Check(double.IsInfinity(log2[1].Mean) && double.IsInfinity(log2[1].Max), "9.91E+37 is not a current");
+            Check(log2[0].Mean == 0.5 && log2[2].Mean == 0.75, "the other points stay");
+            w.StopAcquireRequested = true;
+            w.Stop();
+            var pane = new ZedGraph.GraphPane(new System.Drawing.RectangleF(0, 0, 800, 500), "", "", "");
+            var curve = pane.AddCurve("Mean", new double[0], new double[0], System.Drawing.Color.Red);
+            foreach (LoggerDatapoint p in log2) curve.AddPoint(p.t, p.Mean);
+            using (var bitmap = new System.Drawing.Bitmap(800, 500))
+            using (var graphics = System.Drawing.Graphics.FromImage(bitmap)) pane.AxisChange(graphics);
+            Check(pane.YAxis.Scale.Max < 1, "the graph keeps its scale, up to " + pane.YAxis.Scale.Max);
+            Check(MainWindowVm.ReadingText(log2[1].Mean, "F3") == "OVER", "shown as OVER");
+
+            Console.WriteLine("Log settings refused");
+            w = new TestWorker(A66319D).Start();
+            w.Fake.RefuseDLogConfig = true;
+            w.Fake.DLogConfig = "VOLT,3.07125,ACDC,0.0050076,1024,IMM"; // after power on
+            w.RequestLog(OutputEnum.Output_1, SenseModeEnum.CURRENT, 0.01);
+            Wait(() => w.Errors.Count == 1, "reported, instead of logging volts as current");
+            w.Stop();
+
             Console.WriteLine("Data log, PC set to Italian");
             CultureInfo old = CultureInfo.DefaultThreadCurrentCulture;
             CultureInfo.DefaultThreadCurrentCulture = new CultureInfo("it-IT");
