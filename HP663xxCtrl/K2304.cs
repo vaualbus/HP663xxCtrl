@@ -1,60 +1,11 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Globalization;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+
+
 using Ivi.Visa;
 
 namespace HP663xxCtrl {
-    class K2304 : IFastSMU
+    class K2304 : ScpiSupply
     {
-        private string swVersion;
-        private CultureInfo CI = System.Globalization.CultureInfo.InvariantCulture;
-        private IMessageBasedSession dev;
-        private string ID;
-
-        public bool HasDVM { get; private set; }
-        public bool HasOutput2 { get; private set; }
-
-        public bool HasOutputComp => false;
-
-        public bool HasHighAlwaysComp => false;
-
-        // The 2304A has no trigger system like the HP supplies: its pulse
-        // measurements work in another way and are not written yet.
-        public bool HasAcquisition => false;
-
-        public bool HasSenseProtection => false;
-
-        public void SetSenseProtection(bool enabled)
-        {
-            throw new NotSupportedException("No open sense lead protection on this instrument.");
-        }
-
-        public void Recover()
-        {
-            dev.Clear();
-        }
-
-        public bool HasTwoMeasureChannels => false;  //TODO: Check if we can measure both cahnnels here! // { get; private set; }
-
-        public bool HasOVP { get { return false; } }
-        public int NumOfPresets => 4; // TODO: Check on manual
-
-        public void Reset()
-        {
-            WriteString("*RST");
-            WriteString("*CLS");
-            WriteString("STAT:PRES");
-            WriteString("*SRE 0");
-            WriteString("*ESE 0");
-        }
-
-        public void SetCurrentRange(double range)
-        {
-            WriteString("SENS:CURR:RANG " + range.ToString(CI));
-        }
         [Flags]
         public enum MeasurementEventEnum
         {
@@ -88,13 +39,8 @@ namespace HP663xxCtrl {
             OperationStatusSummary = 128
         }
 
-        private string[] QueryString(string cmd)
-        {
-            return Query(cmd).Trim().Split(new char[] { ',', ';' });
-        }
-
         private double LFrequency;
-        public ProgramDetails ReadProgramDetails()
+        public override ProgramDetails ReadProgramDetails()
         {
             ProgramDetails details = new ProgramDetails()
             {
@@ -118,12 +64,7 @@ namespace HP663xxCtrl {
             // Maximums
             details.MaxV1 = double.Parse(Query("VOLT? MAX").Trim(), CI);
             details.MaxI1 = double.Parse(Query(":SENSE:CURRENT:RANGE? MAX"), CI);
-            /*if (HasOutput2) {
-                parts = Query("VOLT2? MAX; CURR2? MAX").Trim().Split(new char[] { ';' });
-                details.MaxV2 = double.Parse(parts[0],CI);
-                details.MaxI2 = double.Parse(parts[1],CI);
 
-            }*/
             details.I1Range = Double.Parse(Query(":sense:curr:range?").Trim(), CI);
 
             details.Detector = CurrentDetectorEnum.ACDC;
@@ -131,7 +72,7 @@ namespace HP663xxCtrl {
             return details;
         }
 
-        public InstrumentState ReadState(bool measureCh2 = true, bool measureDVM = true)
+        public override InstrumentState ReadState(bool measureCh2 = true, bool measureDVM = true)
         {
             InstrumentState ret = new InstrumentState();
             DateTime start = DateTime.Now;
@@ -160,17 +101,8 @@ namespace HP663xxCtrl {
 
             ret.V = QueryDouble("MEAS:VOLT?")[0];
             ret.I = QueryDouble("MEAS:CURR?")[0];
-            // Ch2 is about 100 ms
-            if (measureCh2 && HasOutput2)
-            {
-                ret.V2 = Double.Parse(Query("MEAS:VOLT2?"), CI);
-                ret.I2 = Double.Parse(Query("MEAS:CURR2?"), CI); // Fixed at 2048*(15.6us)
-            }
-            else
-            {
-                ret.V2 = double.NaN;
-                ret.I2 = double.NaN;
-            }
+            ret.V2 = double.NaN;
+            ret.I2 = double.NaN;
 
             ret.duration = DateTime.Now.Subtract(start).TotalMilliseconds;
             return ret;
@@ -187,55 +119,14 @@ namespace HP663xxCtrl {
             return flags;
         }
 
-        public StatusFlags GetStatusFlags()
-        {
-            string val = Query("stat:oper:cond?;:stat:ques:cond?");
-            int[] statuses = val.Split(new char[] { ';' }).Select(x => int.Parse(x, CI)).ToArray();
-            return DecodeFlags((OperationStatusEnum)statuses[0], (QuestionableEventEnum)statuses[1]);
-        }
-
-        public void ProgramOp(ProgramOpType type, int programID)
-        {
-            switch (type)
-            {
-                case ProgramOpType.Program_Op_Set:
-                    {
-                        WriteString($"*SAV {programID}");
-                    }
-                    break;
-
-                case ProgramOpType.Program_Op_Recall:
-                    {
-                        WriteString($"*RCL {programID}");
-                    }
-                    break;
-
-                default:
-                    { }
-                    break;
-            }
-        }
-
-        public OperationStatusEnum GetOperationStatus()
-        {
-            return (OperationStatusEnum)int.Parse(Query("STAT:OPER:COND?"), CI);
-        }
-
-        public QuestionableEventEnum GetQuestionableStatus()
-        {
-            return (QuestionableEventEnum)int.Parse(Query("STAT:QUES:COND?"), CI);
-        }
-
-        public void ClearErrors()
+        protected override void ClearErrors()
         {
             WriteString("SYSTEM:CLEAR");
-            //string msg;
-            //while(!( (msg = Query("SYSTem:ERRor?")).StartsWith("0,"))) {
-            //}
+
         }
 
         System.Diagnostics.Stopwatch DLogStopwatch;
-        public void StartLogging(OutputEnum channel, SenseModeEnum mode, double interval)
+        public override void StartLogging(OutputEnum channel, SenseModeEnum mode, double interval)
         {
             string modeString;
             double nplc = (interval - 400e-6) * 0.9;
@@ -275,7 +166,7 @@ namespace HP663xxCtrl {
             Query("*OPC?");
         }
 
-        public LoggerDatapoint[] EndLogging(OutputEnum channel, SenseModeEnum mode)
+        public override LoggerDatapoint[] EndLogging(OutputEnum channel, SenseModeEnum mode)
         {
             LoggerDatapoint ret = new LoggerDatapoint();
             double[] rsp;
@@ -317,119 +208,41 @@ namespace HP663xxCtrl {
             return new LoggerDatapoint[] { ret };
         }
 
-        public void StartMeasure(
-            OutputEnum channel,
-            SenseModeEnum mode,
-            int numPoints = 4096,
-            double interval = 15.6e-6,
-            double level = double.NaN,
-            double hysteresis = 0.0,
-            int triggerCount = 1,
-            TriggerSlopeEnum triggerEdge = TriggerSlopeEnum.Positive,
-            int triggerOffset = 0,
-            MeasWindowType windoType = MeasWindowType.Null)
-        {
-            throw new NotSupportedException("Acquisition is not available on the 2304A, use Logging instead.");
-        }
-
-        public bool IsMeasurementFinished()
-        {
-            return (((int.Parse(Query("*ESR?").Trim(), CI) & 1) == 1));
-        }
-
-        public void AbortMeasurement()
+        public override void AbortMeasurement()
         {
             // Every reading is a complete MEASure query: nothing keeps running, and
             // the 2304A has no ABORt command.
         }
 
-        public MeasArray EndMeasure(
-            OutputEnum channel,
-            SenseModeEnum mode,
-            int triggerCount = 1)
+        public override void SetIV(int channel, double voltage, double current)
         {
-            throw new NotSupportedException("Acquisition is not available on the 2304A, use Logging instead.");
+            WriteString("VOLT " + voltage.ToString(CI));
+            WriteString("CURR:LIMIT " + current.ToString(CI));
         }
-
-        public void ClearProtection()
+        public override void SetOVP(double ovp)
         {
-            WriteString("OUTPut:PROTection:CLEar");
+            throw new NotSupportedException("The 2304A has no OVP.");
         }
-
-        public void EnableOutput(OutputEnum channel, bool enabled)
-        {
-            // A plain OUTPUT command acts on output 1, so channel 2 must be
-            // ignored on instruments that only have one output.
-            if (channel == OutputEnum.Output_2 && !HasOutput2)
-            {
-                return;
-            }
-            // This set of PSU allow to set 
-            if ( HasOutput2 )
-            {
-                var outNum = channel == OutputEnum.Output_1 ? "1" : "2";
-                WriteString($"OUTPUT{outNum} " + (enabled ? "ON" : "OFF"));
-            }
-            else
-            {
-                WriteString($"OUTPUT " + (enabled ? "ON" : "OFF"));
-            }
-        }
-
-        public void SetIV(int channel, double voltage, double current)
-        {
-            WriteString("VOLT" +
-                (channel == 2 ? "2 " : " ") + voltage.ToString(CI)
-            );
-
-            WriteString("CURR" +
-                (channel == 2 ? "2" : "") + ":LIMIT " + current.ToString(CI)
-            );
-        }
-        /// <summary>
-        /// Set to Double.NaN to disable OVP
-        /// </summary>
-        /// <param name="ovp"></param>
-        public void SetOVP(double ovp)
-        {
-            throw new NotImplementedException();
-        }
-        public void SetOCP(bool enabled)
+        public override void SetOCP(bool enabled)
         {
             WriteString("CURR:LIMIT:TYPE " + (enabled ? "TRIP" : "LIMIT"));
         }
         public static bool SupportsIDN(string idn)
         {
-            if (idn.Contains("2304A,"))
-            {
-                return true;
-            }
-            
-            return false;
+            return idn.Contains("2304A,");
         }
-        public K2304(IMessageBasedSession visaDev)
+        // Waveforms: the 2304A has no trigger system like the HP supplies, its pulse
+        // measurements work in another way and are not written yet.
+        public K2304(IMessageBasedSession visaDev) : base(visaDev)
         {
-            dev = visaDev;
-            dev.Clear(); // clear I/O buffer
+            HasDVM = true;
+
             dev.TerminationCharacter = (byte)0x0a;
             dev.TerminationCharacterEnabled = false;
-            dev.TimeoutMilliseconds = 5000; // 5 seconds
 
             if (dev is IGpibSession)
             {
                 ((IGpibSession)dev).SendRemoteLocalCommand(GpibInstrumentRemoteLocalMode.AssertRen);
-            }
-            WriteString("*IDN?");
-            ID = ReadString().Trim();
-            if (ID.Contains("2304A,"))
-            {
-                HasDVM = true; HasOutput2 = false;
-            }
-            else
-            {
-                dev.Dispose();
-                dev = null;
-                throw new InvalidOperationException("Not a 66309 supply!");
             }
             WriteString("STATUS:PRESET"); // Clear PTR/NTR/ENABLE register
 
@@ -438,20 +251,10 @@ namespace HP663xxCtrl {
             WriteString("FORMAT ASCII"); // Single seems broken, so does double?!
             //WriteString("FORMat:BORDer NORMAL");
             LFrequency = Double.Parse(Query("SYSTEM:LFRequency?"), CI);
-
-            swVersion = "";
-        }
-        public void SetCurrentDetector(CurrentDetectorEnum detector)
-        {
-            switch (detector)
-            {
-                case CurrentDetectorEnum.DC: { WriteString("SENSe:CURRent:DETector DC"); } break;
-                case CurrentDetectorEnum.ACDC: { WriteString("SENSe:CURRent:DETector ACDC"); } break;
-            }
         }
 
         // Usually use low capacitance mode, so it's always stable. Manual says high requires C_in >5uF
-        public void SetOutputCompensation(OutputCompensationEnum comp)
+        public override void SetOutputCompensation(OutputCompensationEnum comp)
         {
             switch (comp)
             {
@@ -467,26 +270,9 @@ namespace HP663xxCtrl {
             }
         }
 
-        string Query(string cmd)
+        // Waits until the answer is ready before reading it
+        protected override string ReadString()
         {
-            WriteString(cmd);
-            return ReadString();
-        }
-        double[] QueryDouble(string cmd)
-        {
-            //WriteString(cmd);
-            return Query(cmd).Trim()
-                .Split(new char[] { ',' })
-                .Select(x => double.Parse(x, CI)).ToArray();
-            //return dev.FormattedIO.ReadBinaryBlockOfDouble();
-        }
-        void WriteString(string msg)
-        {
-            dev.FormattedIO.WriteLine(msg);
-        }
-        string ReadString()
-        {
-            // When  
             StatusByteEnum status = (StatusByteEnum)dev.ReadStatusByte();
             var waiting = System.Diagnostics.Stopwatch.StartNew();
             while (!status.HasFlag(StatusByteEnum.MessageAvailable))
@@ -501,32 +287,13 @@ namespace HP663xxCtrl {
             string ret = dev.FormattedIO.ReadLine();
             return ret;
         }
-        public void Close(bool goToLocal = true)
-        {
-            if (dev != null)
-            {
-                if (goToLocal)
-                {
-                    if (dev is IGpibSession)
-                    {
-                        ((IGpibSession)dev).SendRemoteLocalCommand(GpibInstrumentRemoteLocalMode.GoToLocal);
-                    }
-                }
-                dev.Dispose();
-                dev = null;
-            }
-        }
 
-        public void RestoreOutState(OutputEnum slectedChannel)
-        {
-        }
-
-        public void SetDisplayState(DisplayState state)
+        public override void SetDisplayState(DisplayState state)
         {
             WriteString(":DISP:ENAB " + (state == DisplayState.ON ? "ON" : "OFF"));
         }
 
-        public void SetDisplayText(string val, bool clearIt = false)
+        public override void SetDisplayText(string val, bool clearIt = false)
         {
             if (clearIt)
             {
@@ -537,38 +304,6 @@ namespace HP663xxCtrl {
                 WriteString($":DISP:TEXT:DATA \"{val}\"");
                 WriteString(":DISP:TEXT:STAT ON");
             }
-        }
-
-        public void SetMeasureWindowType(MeasWindowType type)
-        {
-            // The 2304A has no window setting.
-        }
-
-        public string GetSystemErrorStr()
-        {
-            return Query("SYST:ERR?").Trim();
-        }
-
-        public OutputEnum GetOutputState()
-        {
-            OutputEnum result = OutputEnum.Output_None;
-            var outStateStr = QueryString(":OUTP:STAT?");
-
-            // Setup a measurement to read the curent I/V values.
-            if (outStateStr[0] == "1")
-            {
-                result |= OutputEnum.Output_1;
-            }
-
-            if (HasOutput2)
-            {
-                if (outStateStr[1] == "1")
-                {
-                    result |= OutputEnum.Output_2;
-                }
-            }
-
-            return result;
         }
     }
 }

@@ -100,9 +100,9 @@ namespace HP663xxCtrl.Tests
             int start = w.Fake.Commands().Length;
             w.RequestProgram(vm.BuildProgram(en1, en2, false, ovp));
             w.RequestErrors(); // marks the end
-            Wait(() => Find(w.Fake.Commands(), "SYST:ERR?", start) >= 0, "Apply finished");
+            Wait(() => Find(w.Fake.Commands(), "SYSTem:ERRor?", start) >= 0, "Apply finished");
             string[] all = w.Fake.Commands();
-            int end = Find(all, "SYST:ERR?", start);
+            int end = Find(all, "SYSTem:ERRor?", start);
             var part = new string[end - start];
             Array.Copy(all, start, part, 0, part.Length);
             return part;
@@ -237,6 +237,24 @@ namespace HP663xxCtrl.Tests
             w.Thread.Start();
             Wait(() => w.Count(InstrumentWorker.StateEnum.ConnectionFailed) == 1, "connection refused");
             w.Stop();
+
+            Console.WriteLine("Error queue");
+            foreach (string idn in new[] { A66319D, K2304A, B2961A })
+            {
+                var fake = new FakeInstrument(idn);
+                fake.ErrorQueue.Enqueue("-113,\"Undefined header\""); // left from before connecting
+                IFastSMU driver = idn == K2304A ? new K2304(fake.Session)
+                    : idn == B2961A ? (IFastSMU)new B296x(fake.Session) : new HP663xx(fake.Session);
+                fake.ErrorQueue.Clear(); // the 2304A clears its queue with a command
+                Check(driver.GetSystemErrorStr().StartsWith("+0,"), "no error: " + idn);
+                fake.ErrorQueue.Enqueue("-113,\"Undefined header\"");
+                fake.ErrorQueue.Enqueue("-222,\"Data out of range\"");
+                string text = driver.GetSystemErrorStr();
+                Check(text == "-113,\"Undefined header\"; -222,\"Data out of range\"", "all errors shown: " + text);
+                for (int i = 0; i < 1000; i++) fake.ErrorQueue.Enqueue("-100,\"Again\"");
+                driver.GetSystemErrorStr();
+                Check(fake.ErrorQueue.Count > 800, "does not read errors forever");
+            }
         }
 
         static void TestOtherModels()
@@ -355,6 +373,12 @@ namespace HP663xxCtrl.Tests
         {
             if (args.Length >= 2 && args[0] == "real")
                 return RealInstrument.Run(args[1], args.Length > 2 ? args[2] : null);
+
+            if (args.Length == 1 && args[0] == "trace")
+            {
+                CommandTrace.Run();
+                return 0;
+            }
 
             var tests = new Dictionary<string, Action>
             {

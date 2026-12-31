@@ -1,4 +1,4 @@
-﻿﻿using Ivi.Visa;
+﻿using Ivi.Visa;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -7,148 +7,37 @@ using System.Linq;
 
 namespace HP663xxCtrl
 {
-    internal class B296x : IFastSMU
+    internal class B296x : ScpiSupply
     {
         const int NUM_OF_TRACE_DATA_POINTS = 1024;
 
         #region Private Methods
-        private string ID;
-        private string Model;
         private double LineFreq;
-        private IMessageBasedSession dev;
-        private CultureInfo CI = CultureInfo.InvariantCulture;
-
-        public bool HasOutputComp => true;
-
-        public bool HasHighAlwaysComp => false;
-
-        public bool HasAcquisition => false; // StartMeasure is not written yet
-
-        public bool HasSenseProtection => false;
-
-        public void SetSenseProtection(bool enabled)
-        {
-            throw new NotSupportedException("No open sense lead protection on this instrument.");
-        }
-
-        public void Recover()
-        {
-            dev.Clear();
-        }
-        public bool HasTwoMeasureChannels { get; private set; }
 
         private bool UseTraceBuffer => false;
              
         private Stopwatch LoggingStopwatch;
         private OutputEnum OutputStateBeforeMeasurement;
 
-        private string ReadString()
-        {
-            return dev.FormattedIO.ReadLine();
-        }
-
-        private void WriteString(string msg)
-        {
-            dev.FormattedIO.WriteLine(msg);
-        }
-
-        private void CheckIfCommError(string msg)
-        {
-#if false
-            //
-            // NOTE: Cannot use query otherwise we will call ourself.
-            // need to do this in 'raw' mode.
-            //
-            dev.FormattedIO.WriteLine("SYST:ERR?");
-            string err = dev.FormattedIO.ReadLine().Trim();
-            if (err != "+0,\"No error\"")
-            {
-                Debug.WriteLine($"Command {msg} failed! {err}");
-            }
-#endif
-        }
-
-        private string Query(string cmd)
-        {
-            WriteString(cmd);
-
-            string res = ReadString();
-
-            // DEBUG
-            CheckIfCommError(cmd);
-
-            return res;
-        }
-
-        private double[] QueryDouble(string cmd)
-        {
-            var res = Query(cmd).Trim()
-                .Split(new char[] { ',', ';' })
-                .Select(x => double.Parse(x, CI)).ToArray();
-
-            // DEBUG
-            CheckIfCommError(cmd);
-
-            return res;
-        }
-
-        private int[] QueryInt(string cmd)
-        {
-            var res = Query(cmd).Trim()
-                .Split(new char[] { ',', ';' })
-                .Select(x => int.Parse(x, CI)).ToArray();
-
-            // DEBUG
-            CheckIfCommError(cmd);
-
-            return res;
-        }
-
-        private string[] QueryString(string cmd)
-        {
-            var res = Query(cmd).Trim().Split(new char[] { ',', ';' });
-
-            // DEBUG
-            CheckIfCommError(cmd);
-
-            return res;
-        }
-
         private double[] GetCurrentRanges()
         {
-            double[] ret = null;
-            ret = new double[] { 10e-9, 100e-9, 1e-6, 10e-6, 100e-6, 1e-3, 10e-3, 100e-3, 1, 1.5, 3, 10 };
-
-            return ret;
-        }
-
-        private uint ReadHexString(string str)
-        {
-            uint val = 0;
-            if (str.Length > 2 && str[0] == '#' && str[1] == 'H')
-            {
-                str = str.Substring(2);
-                val = uint.Parse(str, CI);
-            }
-
-            return val;
+            return new double[] { 10e-9, 100e-9, 1e-6, 10e-6, 100e-6, 1e-3, 10e-3, 100e-3, 1, 1.5, 3, 10 };
         }
 
         private StatusFlags DecodeFlags()
         {
             var statusFlags = new StatusFlags();
 
-            var voltStateBit = QueryInt(":STAT:QUES:VOLT:COND?")[0];
-            var currStateBit = QueryInt(":STAT:QUES:CURR:COND?")[0];
+            var voltStateBit = QueryInt(":STAT:QUES:VOLT:COND?");
+            var currStateBit = QueryInt(":STAT:QUES:CURR:COND?");
 
             statusFlags.OVP = (voltStateBit & 0x1) != 0;
             statusFlags.OCP = (currStateBit & 0x1) != 0;
             statusFlags.OVP2 = (voltStateBit & 0x2) != 0;
             statusFlags.OCP2 = (currStateBit & 0x2) != 0;
-            statusFlags.Calibration = QueryInt(":STAT:QUES:CAL:COND?")[0] != 0; // Ch1 == Ch2
-            statusFlags.OverTemperature = QueryInt(":STAT:QUES:TEMP:COND?")[0] != 0; // Ch1 == Ch2
+            statusFlags.Calibration = QueryInt(":STAT:QUES:CAL:COND?") != 0; // Ch1 == Ch2
+            statusFlags.OverTemperature = QueryInt(":STAT:QUES:TEMP:COND?") != 0; // Ch1 == Ch2
             // flags.WaitingForTrigger = ???
-
 
             //
             // TODO: How we handle CC, CV indication?
@@ -160,47 +49,17 @@ namespace HP663xxCtrl
 
         #region Public Methods and fields
 
-        private string swVersion;
-
-        public bool HasOutput2 { get; private set; }
-
-        public bool HasDVM => false;
-
-        public bool HasOVP => true;
-
-        public bool HasDataLog => false;
-
-        public int NumOfPresets => 4; // TODO: Check on manual
-
-        public B296x(IMessageBasedSession visaDev)
+        // Waveforms are not written yet
+        public B296x(IMessageBasedSession visaDev) : base(visaDev)
         {
-            dev = visaDev;
-            dev.Clear();
-            dev.TimeoutMilliseconds = 5000;
+            HasOVP = true;
+            HasOutputComp = true;
 
-            //
-            // Read device ID
-            //
-            ID = Query("*IDN?");
-            var IDParts = ID.Trim().Split(new char[] { ',', ';' });
-            if (IDParts.Length != 4)
-            {
-                dev.Dispose();
-                dev = null;
-                throw new InvalidOperationException("Not a known B296x supply!");
-            }
-
-            swVersion = "";
-
-            // Select proper model
-            Model = IDParts[1];
-            switch (Model.ToUpper())
+            switch (Model)
             {
                 case "B2961A":
                 case "B2961B":
-                    HasOutput2 = false;
                     break;
-
 
                 case "B2962A":
                 case "B2962B":
@@ -209,8 +68,6 @@ namespace HP663xxCtrl
                     break;
 
                 default:
-                    dev.Dispose();
-                    dev = null;
                     throw new InvalidOperationException("Not a known B296x supply!");
             }
 
@@ -242,62 +99,7 @@ namespace HP663xxCtrl
             LineFreq = QueryDouble(":SYST:LFR?")[0];
         }
 
-        public void ClearErrors()
-        {
-            string msg;
-            while (!((msg = Query("SYSTem:ERRor?")).StartsWith("+0,")))
-            {
-            }
-        }
-
-        public void Reset()
-        {
-            WriteString("*RST");
-            WriteString("*CLS");
-            WriteString("STAT:PRES");
-            WriteString("*SRE 0");
-            WriteString("*ESE 0");
-        }
-
-        public void ProgramOp(ProgramOpType type, int programID)
-        {
-            switch (type)
-            {
-                case ProgramOpType.Program_Op_Set:
-                    {
-                        WriteString($"*SAV {programID}");
-                    }
-                    break;
-
-                case ProgramOpType.Program_Op_Recall:
-                    {
-                        WriteString($"*RCL {programID}");
-                    }
-                    break;
-
-                default:
-                    { }
-                    break;
-            }
-        }
-
-        public void Close(bool goToLocal = true)
-        {
-            if (dev != null)
-            {
-                if (goToLocal)
-                {
-                    if (dev is IGpibSession)
-                    {
-                        ((IGpibSession)dev).SendRemoteLocalCommand(GpibInstrumentRemoteLocalMode.GoToLocal);
-                    }
-                }
-                dev.Dispose();
-                dev = null;
-            }
-        }
-
-        public void SetIV(int chNum, double voltage, double current)
+        public override void SetIV(int chNum, double voltage, double current)
         {
             // Set output mode, no wave form, fixed value.
             WriteString($":SOUR{chNum}:VOLT:MODE FIX");
@@ -311,7 +113,7 @@ namespace HP663xxCtrl
             WriteString($":SOUR{chNum}:VOLT {voltage.ToString(CI)}");
         }
 
-        public void SetOVP(double ovp)
+        public override void SetOVP(double ovp)
         {
             if (double.IsNaN(ovp))
             {
@@ -333,7 +135,7 @@ namespace HP663xxCtrl
             }
         }
 
-        public void SetOCP(bool enabled)
+        public override void SetOCP(bool enabled)
         {
             WriteString(":OUTP:PROT:STAT " + (enabled ? "1" : "0"));
 
@@ -343,7 +145,7 @@ namespace HP663xxCtrl
             }
         }
 
-        public void SetOutputCompensation(OutputCompensationEnum comp)
+        public override void SetOutputCompensation(OutputCompensationEnum comp)
         {
             string state = comp == OutputCompensationEnum.Low ? "0" : "1";
             WriteString(":OUTP:HCAP " + state);
@@ -354,7 +156,7 @@ namespace HP663xxCtrl
             }
         }
 
-        public void SetCurrentRange(double range) // TODO: Also this should pass the channel? 
+        public override void SetCurrentRange(double range) // TODO: Also this should pass the channel? 
         {
             WriteString(":SOUR:CURR:RANG:AUTO OFF");
             WriteString($":SOUR:CURR:RANG {range.ToString(CI)}");
@@ -366,44 +168,13 @@ namespace HP663xxCtrl
             }
         }
 
-        public void EnableOutput(OutputEnum channel, bool enabled)
-        {
-            // A plain OUTPUT command acts on output 1, so channel 2 must be
-            // ignored on instruments that only have one output.
-            if (channel == OutputEnum.Output_2 && !HasOutput2)
-            {
-                return;
-            }
-            // This set of PSU allow to set 
-            if (HasOutput2)
-            {
-                var outNum = channel == OutputEnum.Output_1 ? "1" : "2";
-                WriteString($"OUTPUT{outNum} " + (enabled ? "ON" : "OFF"));
-            }
-            else
-            {
-                WriteString($"OUTPUT " + (enabled ? "ON" : "OFF"));
-            }
-        }
-
         public static bool SupportsIDN(string idn)
         {
             return idn.Contains(",B2961A,") || idn.Contains(",B2962A,") ||
                    idn.Contains(",B2961B,") || idn.Contains(",B2962B,");
         }
 
-        public string GetSystemErrorStr()
-        {
-
-            string firstError = Query("SYST:ERR?");
-
-            //
-            // TODO parse all errors not only the first one!
-            //
-            return firstError;
-        }
-
-        public InstrumentState ReadState(bool measureCh2 = true, bool measureDVM = true)
+        public override InstrumentState ReadState(bool measureCh2 = true, bool measureDVM = true)
         {
             var state = new InstrumentState();
             var timeStart = DateTime.Now;
@@ -472,7 +243,7 @@ namespace HP663xxCtrl
             return state;
         }
 
-        public ProgramDetails ReadProgramDetails()
+        public override ProgramDetails ReadProgramDetails()
         {
             var outStateStr = new string[2];
             if (HasOutput2)
@@ -509,9 +280,7 @@ namespace HP663xxCtrl
 
             details.OCP = QueryString(":OUTP:PROT:STAT?")[0] == "1";
 
-            var voltProtRegBitsStr = QueryString(":STAT:QUES:VOLT:COND?")[0];
-            var voltProtRegBits = ReadHexString(voltProtRegBitsStr);
-            details.OVP = (voltProtRegBits & 0x1) != 0 || (voltProtRegBits & 0x2) != 0;
+            details.OVP = false; // TODO: the limit is always active, there is no on/off to read
             details.OVPVal = QueryDouble(":SENS:VOLT:PROT?")[0];
 
             // Maximums
@@ -535,7 +304,7 @@ namespace HP663xxCtrl
         }
 
         // LOGGING
-        public void StartLogging(OutputEnum channel, SenseModeEnum mode, double interval)
+        public override void StartLogging(OutputEnum channel, SenseModeEnum mode, double interval)
         {
             int numPoints = 4096;
             double acqInterval = interval;
@@ -613,7 +382,7 @@ namespace HP663xxCtrl
             Query("*OPC?");
         }
 
-        public LoggerDatapoint[] EndLogging(OutputEnum selChannel, SenseModeEnum mode)
+        public override LoggerDatapoint[] EndLogging(OutputEnum selChannel, SenseModeEnum mode)
         {
             // Low/High envelope isn't provided by this instrument; leave as NaN
             // (not the struct's default 0.0) so the graph/CSV export correctly
@@ -623,7 +392,7 @@ namespace HP663xxCtrl
 
             if (UseTraceBuffer)
             {
-                var numOfPoints = QueryInt($":TRAC{chNum}:POINts:ACTual?")[0];
+                var numOfPoints = QueryInt($":TRAC{chNum}:POINts:ACTual?");
 
                 // Only process data when the buffer is full.
                 if (numOfPoints == NUM_OF_TRACE_DATA_POINTS)
@@ -673,12 +442,7 @@ namespace HP663xxCtrl
             return new LoggerDatapoint[] { ret };
         }
 
-        public bool IsMeasurementFinished()
-        {
-            return (QueryInt("*ESR?")[0] & 1) == 1;
-        }
-
-        public void RestoreOutState(OutputEnum slectedChannel)
+        public override void RestoreOutState(OutputEnum slectedChannel)
         {
             // TODO: Handle selectedChannel!
 
@@ -714,12 +478,7 @@ namespace HP663xxCtrl
             }
         }
 
-        public void AbortMeasurement()
-        {
-            Query("ABORT;*OPC?");
-        }
-
-        public void SetDisplayState(DisplayState state)
+        public override void SetDisplayState(DisplayState state)
         {
             switch (state)
             {
@@ -733,7 +492,7 @@ namespace HP663xxCtrl
             }
         }
 
-        public void SetDisplayText(string val, bool clearIt = false)
+        public override void SetDisplayText(string val, bool clearIt = false)
         {
             if (clearIt)
             {
@@ -747,61 +506,15 @@ namespace HP663xxCtrl
             WriteString($":DISP:TEXT:DATA \"{val}\"");
         }
 
-        public OutputEnum GetOutputState()
-        {
-            OutputEnum result = OutputEnum.Output_None;
-            var outStateStr = HasOutput2
-                ? QueryString(":OUTP:STAT?;:OUTP2:STAT?")
-                : QueryString(":OUTP:STAT?");
-
-            // Setup a measurement to read the curent I/V values.
-            if (outStateStr[0] == "1")
-            {
-                result |= OutputEnum.Output_1;
-            }
-
-            if (HasOutput2 && outStateStr[1] == "1")
-            {
-                result |= OutputEnum.Output_2;
-            }
-
-            return result;
-        }
-
-        // TODO IMPLEMENT        
-        public void StartMeasure(
-            OutputEnum channel, SenseModeEnum mode, int numPoints = 4096,
-            double interval = 1.56E-05, double level = double.NaN,
-            double hysteresis = 0, int triggerCount = 1,
-            TriggerSlopeEnum triggerEdge = TriggerSlopeEnum.Positive,
-            int triggerOffset = 0,
-            MeasWindowType windowType = MeasWindowType.Null)
-        {
-            Debug.WriteLine("StartTransientMeasurement: NOT IMPLEMENT!");
-
-            OutputStateBeforeMeasurement = GetOutputState();
-        }
-
-        public MeasArray EndMeasure(
-            OutputEnum channel, SenseModeEnum mode, int triggerCount = 1)
-        {
-            Debug.WriteLine("FinishTransientMeasurement: NOT IMPLEMENT!");
-            return new MeasArray();
-        }
-
-        public void ClearProtection()
+        public override void ClearProtection()
         {
             Debug.WriteLine("ClearProtection: NOT IMPLEMENT!");
         }
 
         // NOT SUPPORTED
-        public void SetCurrentDetector(CurrentDetectorEnum detector)
+        public override void SetCurrentDetector(CurrentDetectorEnum detector)
         {
             Console.WriteLine("SetCurrentDetector: NOT SUPPORTED!");
-        }
-        public void SetMeasureWindowType(MeasWindowType type)
-        {
-            Debug.WriteLine("SetMeasureWindowType: NOT SUPPORTED!");
         }
 
         #endregion

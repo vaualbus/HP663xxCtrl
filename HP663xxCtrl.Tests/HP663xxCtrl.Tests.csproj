@@ -27,6 +27,7 @@
     <Reference Include="PresentationFramework" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="CommandTrace.cs" />
     <Compile Include="FakeInstrument.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="RealInstrument.cs" />

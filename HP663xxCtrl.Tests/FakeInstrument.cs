@@ -16,6 +16,7 @@ namespace HP663xxCtrl.Tests
         public bool Dead;              // stops answering
         public bool AsciiFormat;       // state of FORMAT, *RST puts it back to ASCII
         public string FailOn;          // a command containing this times out, once
+        public readonly Queue<string> ErrorQueue = new Queue<string>();
         public bool Disposed;
         public bool OverlapSeen;       // two threads used the session
         public IMessageBasedSession Session;
@@ -90,7 +91,10 @@ namespace HP663xxCtrl.Tests
         {
             string upper = cmd.ToUpper();
             if (upper.StartsWith("*IDN")) return Idn;
-            if (upper.StartsWith("SYST") && upper.Contains("ERR")) return "+0,\"No error\"";
+            if (upper.StartsWith("SYST") && upper.Contains("ERR"))
+            {
+                return ErrorQueue.Count > 0 ? ErrorQueue.Dequeue() : "+0,\"No error\"";
+            }
             if (upper.StartsWith("CONF:DLOG?")) return "CURR,3,ACDC,0.0050076,1024,IMM";
             if (upper.Contains("DET") && upper.EndsWith("?")) return "ACDC";
             if (upper == "OUTP:TYPE?") return "HIGH";

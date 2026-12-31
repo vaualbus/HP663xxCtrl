@@ -131,6 +131,7 @@
     <Compile Include="IFastSMU.cs" />
     <Compile Include="InstrumentWorker.cs" />
     <Compile Include="K2304.cs" />
+    <Compile Include="ScpiSupply.cs" />
     <Compile Include="SimulatedSupply.cs" />
     <Compile Include="MainWindow.xaml.cs">
       <DependentUpon>MainWindow.xaml</DependentUpon>
