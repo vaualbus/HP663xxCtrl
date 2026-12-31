@@ -320,23 +320,30 @@ namespace HP663xxCtrl
                 break;
             }
             SetupSession();
-            HasTemperatures = AnswersTemperatures();
+            HasTemperatures = Answers(TemperatureQuery, 2);
+            HasRoughVoltage = Answers(RoughVoltageQuery, 1);
         }
 
         // Not in the manual. All the firmware seen so far has it, from A.01.03 of the
         // 66332A to A.03.01 of the 66319D, but an older one may not.
         private const string TemperatureQuery = "DIAG:TEMP:AMB?;TUNN?";
 
-        private bool AnswersTemperatures()
+        // Voltage of output 1 from the 8 bit converter that also reads the temperatures.
+        // The firmware uses it all the time for the fan, so it does not stop a measurement.
+        // Not in the manual, and not in the 66332A.
+        private const string RoughVoltageQuery = "DIAG:VOLT:OSD?";
+        private bool HasRoughVoltage;
+
+        private bool Answers(string query, int count)
         {
             try
             {
                 dev.TimeoutMilliseconds = 1000;
-                return QueryDouble(TemperatureQuery).Length == 2;
+                return QueryDouble(query).Length == count;
             }
             catch (Exception ex)
             {
-                Debug.WriteLine("No temperatures: " + ex.Message);
+                Debug.WriteLine("No " + query + ": " + ex.Message);
                 dev.Clear();
                 ClearErrors();
                 return false;
@@ -464,9 +471,30 @@ namespace HP663xxCtrl
             return details;
         }
 
-        // Only values the instrument keeps in memory: nothing here disturbs a running
-        // measurement.
+        // Nothing here uses the measurement converter, so a running measurement goes on.
         public override InstrumentState ReadStatus()
+        {
+            InstrumentState ret = ReadFlags();
+            if (HasRoughVoltage)
+            {
+                ret.V = QuerySingleDouble(RoughVoltageQuery);
+                ret.RoughV = true;
+            }
+            ReadTemperatures(ref ret);
+            return ret;
+        }
+
+        private void ReadTemperatures(ref InstrumentState state)
+        {
+            if (HasTemperatures)
+            {
+                double[] degrees = QueryDouble(TemperatureQuery);
+                state.AirTemperature = degrees[0];
+                state.HeatsinkTemperature = degrees[1];
+            }
+        }
+
+        private InstrumentState ReadFlags()
         {
             InstrumentState ret = new InstrumentState();
             ret.V = ret.I = ret.V2 = ret.I2 = ret.DVM = double.NaN;
@@ -501,7 +529,7 @@ namespace HP663xxCtrl
 
         public override InstrumentState ReadState(bool measureCh2=true, bool measureDVM=true) {
             DateTime start = DateTime.Now;
-            InstrumentState ret = ReadStatus();
+            InstrumentState ret = ReadFlags();
 
             //
             // Must measure each thing individually
@@ -543,12 +571,7 @@ namespace HP663xxCtrl
                 ret.DVM = Double.NaN;
             }
 
-            if (HasTemperatures)
-            {
-                double[] degrees = QueryDouble(TemperatureQuery);
-                ret.AirTemperature = degrees[0];
-                ret.HeatsinkTemperature = degrees[1];
-            }
+            ReadTemperatures(ref ret);
 
             ret.duration = DateTime.Now.Subtract(start).TotalMilliseconds;
 

@@ -18,6 +18,7 @@ namespace HP663xxCtrl.Tests
         public string FailOn;          // a command containing this times out, once
         public string RefuseOn;        // a command containing this puts an error in the queue
         public bool NoTemperatures;    // firmware without DIAG:TEMP
+        public bool NoRoughVoltage;    // firmware without DIAG:VOLT:OSD
         public string CurrentRange = "1";
         public bool LimitedOnce;       // the current limit was reached for a moment
         public string CompMode = "HREMOTE";
@@ -155,6 +156,7 @@ namespace HP663xxCtrl.Tests
                     FailOn = null;
                     throw new TimeoutException("timeout");
                 }
+                if (NoRoughVoltage && last.StartsWith("DIAG:VOLT")) throw new TimeoutException("timeout");
                 if (NoTemperatures && last.StartsWith("DIAG:TEMP")) throw new TimeoutException("timeout");
                 if (name == "ReadLineBinaryBlockOfSingle")
                 {
@@ -182,6 +184,7 @@ namespace HP663xxCtrl.Tests
             if (upper.StartsWith("CONF:DLOG?")) return DLogConfig;
             if (upper.Contains("DET") && upper.EndsWith("?")) return "ACDC";
             if (upper == "DIAG:TEMP:AMB?;TUNN?") return "2.65625E+01;3.4E+01";
+            if (upper == "DIAG:VOLT:OSD?") return "4.96E+00";
             if (upper == "MEAS:CURR2?") return "0.5";
             if (upper == "SENS:CURR:RANG?") return CurrentRange;
             if (upper.StartsWith("STAT:OPER:COND?") && upper.EndsWith(":STAT:OPER?"))

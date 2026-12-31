@@ -157,7 +157,7 @@ namespace HP663xxCtrl
 
         //
         // Readings while a measurement runs. Asking for a new reading would stop it, so
-        // the value comes from its own data.
+        // the value comes from its own data, and the rest from ReadStatus.
         //
         private const double LiveRefresh = 0.5; // seconds
         private readonly Stopwatch SinceLive = new Stopwatch();
@@ -193,10 +193,16 @@ namespace HP663xxCtrl
         private void ShowLive(OutputEnum channel, SenseModeEnum mode, double value, double peak, bool approximate = false, InstrumentState? full = null)
         {
             SinceLive.Restart();
-            InstrumentState state = LastState;
+            InstrumentState state;
             if (dev.HasStatusWhileMeasuring)
             {
                 state = dev.ReadStatus();
+            }
+            else
+            {
+                state = LastState; // the flags
+                state.V = state.I = state.V2 = state.I2 = state.DVM = double.NaN;
+                state.AirTemperature = state.HeatsinkTemperature = double.NaN;
             }
             WasLimiting |= state.WasLimiting;
             if (full.HasValue)
@@ -204,15 +210,17 @@ namespace HP663xxCtrl
                 WasLimiting |= full.Value.WasLimiting;
                 state = full.Value;
             }
-            else
+            else if (!double.IsNaN(value))
             {
-                state.V = state.I = state.V2 = state.I2 = state.DVM = double.NaN;
-                state.AirTemperature = state.HeatsinkTemperature = double.NaN;
                 if (mode == SenseModeEnum.DVM) state.DVM = value;
                 else if (channel == OutputEnum.Output_2 && mode == SenseModeEnum.CURRENT) state.I2 = value;
                 else if (channel == OutputEnum.Output_2) state.V2 = value;
                 else if (mode == SenseModeEnum.CURRENT) state.I = value;
-                else state.V = value;
+                else
+                {
+                    state.V = value;
+                    state.RoughV = false;
+                }
                 state.Approximate = approximate;
             }
 

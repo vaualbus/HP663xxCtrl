@@ -176,6 +176,16 @@ namespace HP663xxCtrl
 
         public InstrumentState ReadStatus()
         {
+            InstrumentState state = ReadFlags();
+            state.V = state.OutputEnabled1 && !ovpTrip && !ocpTrip ? Math.Round(set.V1 / 0.08) * 0.08 : 0;
+            state.RoughV = true;
+            state.AirTemperature = 27 + Noise(1);
+            state.HeatsinkTemperature = 35 + Noise(1);
+            return state;
+        }
+
+        private InstrumentState ReadFlags()
+        {
             if (set.Enabled1 && set.OVP && set.V1 > set.OVPVal) ovpTrip = true;
             if (set.Enabled1 && set.OCP && set.I1 < 0.05 && set.V1 >= 0.5) ocpTrip = true;
 
@@ -203,7 +213,7 @@ namespace HP663xxCtrl
         public InstrumentState ReadState(bool measureCh2 = true, bool measureDVM = true)
         {
             Thread.Sleep(50); // a real one is not faster
-            InstrumentState state = ReadStatus();
+            InstrumentState state = ReadFlags();
             state.V = 0;
             state.I = 0;
 

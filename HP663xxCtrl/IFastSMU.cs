@@ -101,6 +101,7 @@ namespace HP663xxCtrl {
         // During a measurement: only what is measured has a value, the rest is NaN
         public double? PeakI;
         public bool Approximate; // from the bins of a histogram
+        public bool RoughV; // V comes from the small converter, in steps of about 0.1 V
     }
 
     public struct ProgramDetails {
@@ -210,7 +211,8 @@ namespace HP663xxCtrl {
         InstrumentState ReadState(bool measureCh2 = true, bool measureDVM = true);
 
         // The flags and what is switched on, without measuring: also works during a log
-        // or a histogram. The readings are NaN.
+        // or a histogram. The readings are NaN, but for the temperatures and a rough V of
+        // output 1 where the instrument has them.
         bool HasStatusWhileMeasuring { get; }
 
         InstrumentState ReadStatus();

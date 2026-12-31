@@ -354,7 +354,7 @@ namespace HP663xxCtrl {
         private void UpdateStateLabels(InstrumentState state)
         {
             bool about = state.Approximate;
-            Ch1VLabel.Text = MainWindowVm.LiveText(state.V, about ? "F2" : "F3", about);
+            Ch1VLabel.Text = MainWindowVm.LiveText(state.V, state.RoughV ? "F1" : about ? "F2" : "F3", about || state.RoughV);
             if (state.IRange > 1.1)
             {
                 Ch1ILabel.Text = MainWindowVm.LiveText(state.I, about ? "F2" : "F4", about);

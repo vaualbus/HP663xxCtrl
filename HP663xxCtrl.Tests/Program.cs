@@ -457,8 +457,9 @@ namespace HP663xxCtrl.Tests
             Wait(() => { lock (states) return states.Count >= 2; }, "readings go on");
             InstrumentState live;
             lock (states) live = states[1];
-            Check(live.I == 0.5 && double.IsNaN(live.V) && double.IsNaN(live.DVM), "current from the log, the others empty");
+            Check(live.I == 0.5 && double.IsNaN(live.DVM), "current from the log, no DVM");
             Check(live.PeakI == 0.75 && live.OutputEnabled1 && live.Flags.CV, "highest current and status");
+            Check(live.V == 4.96 && live.RoughV && live.AirTemperature == 26.5625, "rough voltage and temperatures meanwhile");
             Check(warning == "", "no warning yet");
             w.Fake.LimitedOnce = true;
             Wait(() => warning.Contains("reached its current limit"), "a short time in current limit gives a warning");
@@ -468,7 +469,7 @@ namespace HP663xxCtrl.Tests
             string[] log = w.Fake.Commands();
             int init = Find(log, "INIT:NAME DLOG", start);
             bool quiet = true;
-            for (int i = init; i < log.Length; i++) if (log[i].Contains("MEAS") || log[i].Contains("SENS:SWE") || log[i].Contains("DIAG:TEMP")) quiet = false;
+            for (int i = init; i < log.Length; i++) if (log[i].Contains("MEAS") || log[i].Contains("SENS:SWE") || log[i].Contains("ABORT")) quiet = false;
             Check(quiet, "nothing that would stop the log");
             w.StopAcquireRequested = true;
             int connected = w.Count(InstrumentWorker.StateEnum.Connected);
@@ -489,6 +490,30 @@ namespace HP663xxCtrl.Tests
             WaitFor(w, "CONF:HIST CURR,3.07125,ACDC,1.56E-05,8,IMM,0,7", "the whole 3 A range");
             Wait(() => seen.PeakI > 6, "highest current from the bins");
             Wait(() => warning.Contains("top of the histogram"), "readings in the last bin give a warning");
+            w.StopAcquireRequested = true;
+            w.Stop();
+
+            w = new TestWorker(A66319D);
+            w.Fake.NoRoughVoltage = true;
+            for (int i = 0; i < 100; i++) w.Fake.DLogBlocks.Enqueue(FakeInstrument.DLogBlock(4));
+            seen = new InstrumentState();
+            w.NewState += (s, e) => { if (w.LastState.State == InstrumentWorker.StateEnum.Measuring) seen = e; };
+            w.LogerDatapointAcquired += (s, e) => Thread.Sleep(20);
+            w.Start();
+            w.RequestLog(OutputEnum.Output_1, SenseModeEnum.CURRENT, 0.01);
+            Wait(() => seen.I == 4, "goes on without the voltage command");
+            Check(double.IsNaN(seen.V) && !seen.RoughV && w.Errors.Count == 0, "dashes for the voltage");
+            w.StopAcquireRequested = true;
+            w.Stop();
+
+            w = new TestWorker(A66319D);
+            for (int i = 0; i < 100; i++) w.Fake.DLogBlocks.Enqueue(FakeInstrument.DLogBlock(5));
+            seen = new InstrumentState();
+            w.NewState += (s, e) => { if (w.LastState.State == InstrumentWorker.StateEnum.Measuring) seen = e; };
+            w.LogerDatapointAcquired += (s, e) => Thread.Sleep(20);
+            w.Start();
+            w.RequestLog(OutputEnum.Output_1, SenseModeEnum.VOLTAGE, 0.01);
+            Wait(() => seen.V == 5 && !seen.RoughV, "a voltage log shows its own, exact voltage");
             w.StopAcquireRequested = true;
             w.Stop();
 
