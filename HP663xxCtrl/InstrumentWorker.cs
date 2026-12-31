@@ -111,6 +111,7 @@ namespace HP663xxCtrl
         public event EventHandler WorkerDone;
         public event EventHandler<MeasArray> DataAcquired;
         public event EventHandler<InstrumentState> NewState;
+        public event EventHandler<string> WarningChanged; // about the running measurement, "": none
         public event EventHandler<StateEventData> StateChanged;
         public event EventHandler<ProgramDetails> ProgramDetailsReadback;
         public event EventHandler<LoggerDatapoint[]> LogerDatapointAcquired;
@@ -149,9 +150,101 @@ namespace HP663xxCtrl
         // Only the worker thread may talk to the instrument.
         private void RefreshDisplay()
         {
-            var state = dev.ReadState();
+            LastState = dev.ReadState();
             if (NewState != null)
+                NewState(this, LastState);
+        }
+
+        //
+        // Readings while a measurement runs. Asking for a new reading would stop it, so
+        // the value comes from its own data.
+        //
+        private const double LiveRefresh = 0.5; // seconds
+        private readonly Stopwatch SinceLive = new Stopwatch();
+        private InstrumentState LastState;
+        private double PeakCurrent;  // of output 1, since the measurement started
+        private bool WasLimiting;
+        private double AtTop;        // percent of a histogram in the last bin
+        private string Warning = "";
+
+        private void StartLive()
+        {
+            PeakCurrent = 0;
+            WasLimiting = false;
+            AtTop = 0;
+            SetWarning("");
+            if (dev.HasStatusWhileMeasuring)
+            {
+                dev.ReadStatus(); // forget what happened before
+            }
+            SinceLive.Restart();
+        }
+
+        private void SetWarning(string text)
+        {
+            if (text != Warning && WarningChanged != null)
+            {
+                WarningChanged(this, text);
+            }
+            Warning = text;
+        }
+
+        // full: a complete reading, when there is one
+        private void ShowLive(OutputEnum channel, SenseModeEnum mode, double value, double peak, bool approximate = false, InstrumentState? full = null)
+        {
+            SinceLive.Restart();
+            InstrumentState state = LastState;
+            if (dev.HasStatusWhileMeasuring)
+            {
+                state = dev.ReadStatus();
+            }
+            WasLimiting |= state.WasLimiting;
+            if (full.HasValue)
+            {
+                WasLimiting |= full.Value.WasLimiting;
+                state = full.Value;
+            }
+            else
+            {
+                state.V = state.I = state.V2 = state.I2 = state.DVM = double.NaN;
+                state.AirTemperature = state.HeatsinkTemperature = double.NaN;
+                if (mode == SenseModeEnum.DVM) state.DVM = value;
+                else if (channel == OutputEnum.Output_2 && mode == SenseModeEnum.CURRENT) state.I2 = value;
+                else if (channel == OutputEnum.Output_2) state.V2 = value;
+                else if (mode == SenseModeEnum.CURRENT) state.I = value;
+                else state.V = value;
+                state.Approximate = approximate;
+            }
+
+            // Over the range is not a current
+            if (mode == SenseModeEnum.CURRENT && channel != OutputEnum.Output_2 && !double.IsNaN(peak) && !double.IsInfinity(peak))
+            {
+                PeakCurrent = Math.Max(PeakCurrent, peak);
+                state.PeakI = PeakCurrent;
+            }
+            if (NewState != null)
+            {
                 NewState(this, state);
+            }
+            SetWarning(WarningText(PeakCurrent, LastProgramDetails.I1, WasLimiting, AtTop));
+        }
+
+        public static string WarningText(double peak, double limit, bool wasLimiting, double atTop)
+        {
+            string text = "";
+            if (wasLimiting)
+            {
+                text = $"Output 1 reached its current limit of {limit:F2} A: its voltage may have dropped.";
+            }
+            else if (limit > 0 && peak >= 0.97 * limit)
+            {
+                text = $"Current peaks up to {peak:F2} A, and the limit is {limit:F2} A: the supply may cut the longer ones.";
+            }
+            if (atTop > 0)
+            {
+                text += (text == "" ? "" : " ") + $"{atTop:G2} % of the readings are at the top of the histogram or above it.";
+            }
+            return text;
         }
 
         private void DoSetCurrentRange(double range)
@@ -324,6 +417,7 @@ namespace HP663xxCtrl
                 StateChanged(this, GetStateData(StateEnum.Measuring));
             }
 
+            StartLive();
             int remaining = arg.SegmentCount;
             while (remaining > 0 && !StopRequested && !StopAcquireRequested)
             { 
@@ -353,6 +447,10 @@ namespace HP663xxCtrl
                 while (!dev.IsMeasurementFinished() && !StopAcquireRequested && !StopRequested)
                 {
                     Thread.Sleep(70);
+                    if (SinceLive.Elapsed.TotalSeconds >= LiveRefresh)
+                    {
+                        ShowLive(arg.SelectedChannel, arg.SenseMode, double.NaN, double.NaN); // no data until the end
+                    }
                 }
 
                 if (StopAcquireRequested || StopRequested)
@@ -366,6 +464,15 @@ namespace HP663xxCtrl
                 {
                     DataAcquired(this, data);
                 }
+                double top = double.NegativeInfinity;
+                foreach (double[] segment in data.Data)
+                {
+                    foreach (double x in segment)
+                    {
+                        if (!double.IsInfinity(x)) top = Math.Max(top, x);
+                    }
+                }
+                ShowLive(arg.SelectedChannel, arg.SenseMode, double.NaN, top, false, data.InstrState);
 
                 remaining -= count;
             }
@@ -392,11 +499,27 @@ namespace HP663xxCtrl
                 StateChanged(this, GetStateData(StateEnum.Measuring));
             }
 
+            StartLive();
             dev.StartLogging(channel, mode, interval);
 
+            double peak = double.NaN; // since the last time shown
+            LoggerDatapoint last = new LoggerDatapoint();
+            last.Mean = double.NaN;
             while (!StopRequested && !StopAcquireRequested)
             {
                 var data = dev.EndLogging(channel, mode);
+                foreach (LoggerDatapoint point in data)
+                {
+                    last = point;
+                    double high = double.IsNaN(point.Max) ? point.Mean : point.Max;
+                    if (!double.IsInfinity(high) && !(high <= peak)) peak = high;
+                }
+                if (SinceLive.Elapsed.TotalSeconds >= LiveRefresh || last.InstrState.HasValue)
+                {
+                    ShowLive(channel, mode, last.Mean, peak, false, last.InstrState);
+                    peak = double.NaN;
+                    last.InstrState = null; // shown
+                }
                 if (LogerDatapointAcquired != null && data.Length > 0)
                 {
                     // Fire once per batch (instead of once per point) so the UI only
@@ -435,7 +558,9 @@ namespace HP663xxCtrl
                 StateChanged(this, GetStateData(StateEnum.Measuring));
             }
 
+            StartLive();
             dev.StartHistogram(details.SenseMode, details.Interval, details.Bins, details.Low, details.High);
+            Histogram before = null;
 
             // Nothing else may be measured now: the instrument would stop counting.
             var sinceRead = Stopwatch.StartNew();
@@ -452,6 +577,12 @@ namespace HP663xxCtrl
                 {
                     HistogramRead(this, histogram);
                 }
+
+                double mean, top;
+                histogram.Since(before, out mean, out top);
+                before = histogram;
+                AtTop = histogram.Percent()[histogram.Counts.Length - 1];
+                ShowLive(OutputEnum.Output_1, details.SenseMode, mean, top, true);
             }
 
             // It counts by itself until it is told to stop.

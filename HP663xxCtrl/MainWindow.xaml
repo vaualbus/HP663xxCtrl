@@ -112,6 +112,8 @@
                                     <TextBlock x:Name="Ch1IUnit" Text="A" Style="{StaticResource ReadingUnit}"/>
                                 </StackPanel>
                             </Grid>
+                            <TextBlock x:Name="Ch1PeakText" HorizontalAlignment="Right" Margin="0,-2,0,6" Visibility="Collapsed"
+                                       ToolTip="Highest current in the data of the running measurement"/>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition/>
@@ -429,6 +431,11 @@
                             </DockPanel>
                         </TabItem>
                     </TabControl>
+                </Border>
+
+                <Border x:Name="WarningBar" DockPanel.Dock="Top" Background="{StaticResource WarnBrush}" CornerRadius="6"
+                        Padding="12,7" Margin="0,0,0,10" Visibility="Collapsed">
+                    <TextBlock x:Name="WarningText" Foreground="White" FontWeight="SemiBold" TextWrapping="Wrap"/>
                 </Border>
 
                 <Border Style="{StaticResource Card}" Padding="6">

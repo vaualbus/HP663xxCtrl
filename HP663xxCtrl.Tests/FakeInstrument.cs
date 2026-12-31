@@ -18,6 +18,8 @@ namespace HP663xxCtrl.Tests
         public string FailOn;          // a command containing this times out, once
         public string RefuseOn;        // a command containing this puts an error in the queue
         public bool NoTemperatures;    // firmware without DIAG:TEMP
+        public string CurrentRange = "1";
+        public bool LimitedOnce;       // the current limit was reached for a moment
         public string CompMode = "HREMOTE";
         public readonly Queue<string> ErrorQueue = new Queue<string>();
         public bool Disposed;
@@ -181,6 +183,13 @@ namespace HP663xxCtrl.Tests
             if (upper.Contains("DET") && upper.EndsWith("?")) return "ACDC";
             if (upper == "DIAG:TEMP:AMB?;TUNN?") return "2.65625E+01;3.4E+01";
             if (upper == "MEAS:CURR2?") return "0.5";
+            if (upper == "SENS:CURR:RANG?") return CurrentRange;
+            if (upper.StartsWith("STAT:OPER:COND?") && upper.EndsWith(":STAT:OPER?"))
+            {
+                string events = LimitedOnce ? "1280" : "256"; // CV, and CC+ in between
+                LimitedOnce = false; // reading clears it
+                return upper.Contains("OUTP2") ? "256;0;3.07125;1;1;0;1;" + events : "256;0;3.07125;1;1;0;" + events;
+            }
             if (upper == "OUTP:TYPE?") return "HIGH";
             if (upper == "OUTP:COMP:MODE?") return CompMode;
             if (upper == ":SENSE:CURR:RANGE?") return "3.07125"; // the full scale of the 3 A range

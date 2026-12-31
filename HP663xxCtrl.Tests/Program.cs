@@ -29,6 +29,8 @@ namespace HP663xxCtrl.Tests
             public List<StateEnum> States = new List<StateEnum>();
             public StateEventData LastState;
             public int DetailsRead;
+            private int newStates;
+            public int NewStates() { return newStates; }
 
             public TestWorker(string idn) : base("fake")
             {
@@ -36,6 +38,7 @@ namespace HP663xxCtrl.Tests
                 refreshDelay_ms = 50;
                 ErrorOccurred += (s, e) => { lock (Errors) Errors.Add(e); };
                 StateChanged += (s, e) => { LastState = e; lock (States) States.Add(e.State); };
+                NewState += (s, e) => newStates++;
                 ProgramDetailsReadback += (s, e) => DetailsRead++;
             }
 
@@ -429,6 +432,88 @@ namespace HP663xxCtrl.Tests
             Check(h.Seconds > 0.55 && h.Seconds < 2, $"{h.Seconds:F2} s counted");
         }
 
+        static void TestLive()
+        {
+            Console.WriteLine("Warning text");
+            Check(InstrumentWorker.WarningText(0.6, 3.07, false, 0) == "", "none far from the limit");
+            Check(InstrumentWorker.WarningText(3.05, 3.07, false, 0).Contains("peaks"), "peaks near the limit");
+            Check(InstrumentWorker.WarningText(0.6, 3.07, true, 0).Contains("reached"), "limit reached");
+            Check(InstrumentWorker.WarningText(0.6, 3.07, false, 0.11).Contains("top"), "readings over the histogram");
+
+            Console.WriteLine("Readings during a data log");
+            TestWorker w = new TestWorker(A66319D);
+            for (int i = 0; i < 200; i++) w.Fake.DLogBlocks.Enqueue(FakeInstrument.DLogBlock(0.5f));
+            var states = new List<InstrumentState>();
+            string warning = "";
+            w.NewState += (s, e) => { lock (states) states.Add(e); };
+            w.WarningChanged += (s, e) => warning = e;
+            w.Start();
+            w.LogerDatapointAcquired += (s, e) => Thread.Sleep(20); // the pace of a real one
+            int start = w.Fake.Commands().Length;
+            lock (states) states.Clear();
+            w.RequestLog(OutputEnum.Output_1, SenseModeEnum.CURRENT, 0.01);
+            Wait(() => Find(w.Fake.Commands(), "INIT:NAME DLOG", start) >= 0, "log started");
+            lock (states) states.Clear();
+            Wait(() => { lock (states) return states.Count >= 2; }, "readings go on");
+            InstrumentState live;
+            lock (states) live = states[1];
+            Check(live.I == 0.5 && double.IsNaN(live.V) && double.IsNaN(live.DVM), "current from the log, the others empty");
+            Check(live.PeakI == 0.75 && live.OutputEnabled1 && live.Flags.CV, "highest current and status");
+            Check(warning == "", "no warning yet");
+            w.Fake.LimitedOnce = true;
+            Wait(() => warning.Contains("reached its current limit"), "a short time in current limit gives a warning");
+            int now = w.NewStates();
+            Wait(() => w.NewStates() > now + 1, "more readings");
+            Check(warning != "", "and the warning stays");
+            string[] log = w.Fake.Commands();
+            int init = Find(log, "INIT:NAME DLOG", start);
+            bool quiet = true;
+            for (int i = init; i < log.Length; i++) if (log[i].Contains("MEAS") || log[i].Contains("SENS:SWE") || log[i].Contains("DIAG:TEMP")) quiet = false;
+            Check(quiet, "nothing that would stop the log");
+            w.StopAcquireRequested = true;
+            int connected = w.Count(InstrumentWorker.StateEnum.Connected);
+            Wait(() => w.Count(InstrumentWorker.StateEnum.Connected) > connected, "stops");
+            w.RequestHistogram(HistogramOf(SenseModeEnum.VOLTAGE, 1, 5));
+            Wait(() => warning == "" || !warning.Contains("reached"), "gone with the next measurement");
+            w.StopAcquireRequested = true;
+            w.Stop();
+
+            Console.WriteLine("Histogram up to 7 A");
+            w = new TestWorker(A66319D);
+            w.Fake.CurrentRange = "3.07125";
+            w.WarningChanged += (s, e) => warning = e;
+            InstrumentState seen = new InstrumentState();
+            w.NewState += (s, e) => { if (e.Approximate) seen = e; };
+            w.Start();
+            w.RequestHistogram(HistogramOf(SenseModeEnum.CURRENT, 0, 0));
+            WaitFor(w, "CONF:HIST CURR,3.07125,ACDC,1.56E-05,8,IMM,0,7", "the whole 3 A range");
+            Wait(() => seen.PeakI > 6, "highest current from the bins");
+            Wait(() => warning.Contains("top of the histogram"), "readings in the last bin give a warning");
+            w.StopAcquireRequested = true;
+            w.Stop();
+
+            var a = new Histogram { Low = 0, High = 8, Counts = new uint[] { 10, 0, 0, 5, 0, 0, 0, 0 } };
+            var b = new Histogram { Low = 0, High = 8, Counts = new uint[] { 10, 3, 0, 6, 0, 0, 0, 0 } };
+            double mean, top;
+            b.Since(a, out mean, out top);
+            Check(mean == 2 && top == 3.5, "mean and top of the last readings only");
+            a.Since(a, out mean, out top);
+            Check(double.IsNaN(mean) && MainWindowVm.LiveText(mean, "F2", true) == "-.---", "dashes without new readings");
+
+            foreach (string idn in new[] { K2304A, B2961A, A66309D })
+            {
+                w = new TestWorker(idn);
+                int shown = 0;
+                w.NewState += (s, e) => { if (e.PeakI.HasValue) shown++; };
+                w.Start();
+                w.RequestLog(OutputEnum.Output_1, SenseModeEnum.CURRENT, 0);
+                Wait(() => shown >= 2, "readings during a log: " + idn);
+                Check(w.Errors.Count == 0, "no errors");
+                w.StopAcquireRequested = true;
+                w.Stop();
+            }
+        }
+
         static void TestRefused()
         {
             Console.WriteLine("Settings the firmware refuses");
@@ -656,6 +741,7 @@ namespace HP663xxCtrl.Tests
                 { "dvmlog", TestDvmLogging },
                 { "temperatures", TestTemperatures },
                 { "histogram", TestHistogram },
+                { "live", TestLive },
                 { "refused", TestRefused },
                 { "errors", TestErrors },
                 { "models", TestOtherModels },

@@ -34,6 +34,7 @@ namespace HP663xxCtrl
         public bool HasHighAlwaysComp { get { return false; } }
         public bool HasLocalRemoteComp { get { return true; } }
         public bool HasSenseProtection { get { return true; } }
+        public bool HasStatusWhileMeasuring { get { return true; } }
         public bool HasTemperatures { get { return true; } }
         public bool HasAcquisition { get { return true; } }
         public bool HasHistogram { get { return true; } }
@@ -157,7 +158,7 @@ namespace HP663xxCtrl
             if (mode == SenseModeEnum.CURRENT)
             {
                 double current = LoadCurrent(t);
-                return current > set.I1Range * 1.02 ? double.PositiveInfinity : current;
+                return current > (set.I1Range > 2 ? 7 : set.I1Range * 1.02) ? double.PositiveInfinity : current;
             }
             if (mode == SenseModeEnum.VOLTAGE) return LoadVoltage(t);
             return 1.234 + Noise(1e-3); // DVM
@@ -173,9 +174,8 @@ namespace HP663xxCtrl
             return (set.Enabled2 ? Math.Min(set.V2 / 100, set.I2) * 100 : 0) + Noise(1e-3);
         }
 
-        public InstrumentState ReadState(bool measureCh2 = true, bool measureDVM = true)
+        public InstrumentState ReadStatus()
         {
-            Thread.Sleep(50); // a real one is not faster
             if (set.Enabled1 && set.OVP && set.V1 > set.OVPVal) ovpTrip = true;
             if (set.Enabled1 && set.OCP && set.I1 < 0.05 && set.V1 >= 0.5) ocpTrip = true;
 
@@ -187,18 +187,31 @@ namespace HP663xxCtrl
             state.IRange = set.I1Range;
             state.Flags.OVP = ovpTrip;
             state.Flags.OCP = ocpTrip;
+            state.V = state.I = state.V2 = state.I2 = state.DVM = double.NaN;
+            state.AirTemperature = state.HeatsinkTemperature = double.NaN;
+
+            bool on = set.Enabled1 && !ovpTrip && !ocpTrip;
+            state.Flags.CCPositive = on && set.I1 < 0.05;
+            state.Flags.CV = on && !state.Flags.CCPositive;
+            state.WasLimiting = on && set.I1 < 0.6 && set.V1 >= 0.5; // in the pulses
+
+            state.Flags.CC2 = set.Enabled2 && set.V2 / 100 > set.I2;
+            state.Flags.CV2 = set.Enabled2 && !state.Flags.CC2;
+            return state;
+        }
+
+        public InstrumentState ReadState(bool measureCh2 = true, bool measureDVM = true)
+        {
+            Thread.Sleep(50); // a real one is not faster
+            InstrumentState state = ReadStatus();
+            state.V = 0;
+            state.I = 0;
 
             for (int i = 0; i < 200; i++)
             {
                 state.V += LoadVoltage(i * PulsePeriod / 200) / 200;
                 state.I += LoadCurrent(i * PulsePeriod / 200) / 200;
             }
-            bool on = set.Enabled1 && !ovpTrip && !ocpTrip;
-            state.Flags.CCPositive = on && set.I1 < 0.05;
-            state.Flags.CV = on && !state.Flags.CCPositive;
-
-            state.Flags.CC2 = set.Enabled2 && set.V2 / 100 > set.I2;
-            state.Flags.CV2 = set.Enabled2 && !state.Flags.CC2;
             state.V2 = Output2Voltage();
             state.I2 = Output2Current();
             state.DVM = Sample(SenseModeEnum.DVM, 0);
@@ -249,7 +262,7 @@ namespace HP663xxCtrl
         {
             if (low == 0 && high == 0)
             {
-                high = mode == SenseModeEnum.CURRENT ? set.I1Range * 1.02375 : mode == SenseModeEnum.VOLTAGE ? set.MaxV1 : 25;
+                high = mode == SenseModeEnum.CURRENT ? (set.I1Range > 2 ? 7 : set.I1Range) : mode == SenseModeEnum.VOLTAGE ? set.MaxV1 : 25;
                 low = mode == SenseModeEnum.DVM ? -25 : 0;
             }
             if (!(low < high) || bins < 8 || bins > 2048)

@@ -237,6 +237,7 @@ namespace HP663xxCtrl
         {
             HasOVP = true;
             HasAcquisition = true;
+            HasStatusWhileMeasuring = true;
 
             switch (Model)
             {
@@ -463,14 +464,20 @@ namespace HP663xxCtrl
             return details;
         }
 
-        public override InstrumentState ReadState(bool measureCh2=true, bool measureDVM=true) {
+        // Only values the instrument keeps in memory: nothing here disturbs a running
+        // measurement.
+        public override InstrumentState ReadStatus()
+        {
             InstrumentState ret = new InstrumentState();
-            DateTime start = DateTime.Now;
+            ret.V = ret.I = ret.V2 = ret.I2 = ret.DVM = double.NaN;
+            ret.AirTemperature = ret.HeatsinkTemperature = double.NaN;
 
+            // The last one is the event register: the instrument looks at the outputs every
+            // 20 ms, and keeps there what happened until it is read.
             // ~23 ms
             var statusParts = QueryString("stat:oper:cond?;:stat:ques:cond?;:sense:curr:range?;" +
                 ":OUTP1?;VOLTage:PROTection:STAT?;:CURR:PROT:STAT?" +  ( HasOutput2 ? 
-                ";:OUTP2?" : "" ) );
+                ";:OUTP2?" : "" ) + ";:STAT:OPER?");
 
             ret.Flags = DecodeFlags( 
                 (OperationStatusEnum)int.Parse(statusParts[0], CI),
@@ -486,6 +493,15 @@ namespace HP663xxCtrl
             //
             ret.OutputEnabled1 = statusParts[3] == "1";
             ret.OutputEnabled2 = HasOutput2 ? ( statusParts[6] == "1" ) : false;
+
+            var events = (OperationStatusEnum)int.Parse(statusParts[HasOutput2 ? 7 : 6], CI);
+            ret.WasLimiting = ret.Flags.CCPositive || events.HasFlag(OperationStatusEnum.CCPositive);
+            return ret;
+        }
+
+        public override InstrumentState ReadState(bool measureCh2=true, bool measureDVM=true) {
+            DateTime start = DateTime.Now;
+            InstrumentState ret = ReadStatus();
 
             //
             // Must measure each thing individually
@@ -823,6 +839,13 @@ namespace HP663xxCtrl
                 throw new NotSupportedException("This model has no DVM.");
             }
             string limits = "MIN,MAX";
+            string range = Query("SENS:CURR:RANG?").Trim();
+            if (mode == SenseModeEnum.CURRENT && double.Parse(range, CI) > 2)
+            {
+                // MAX is only 3.07 A, but this range measures up to 7 A, and the supply
+                // gives pulses up to 5 A.
+                limits = "0,7";
+            }
             if (low != 0 || high != 0)
             {
                 if (!(low < high))
@@ -835,7 +858,6 @@ namespace HP663xxCtrl
             interval = Math.Min(1, Math.Max(15.6e-6, interval));
 
             // The range and the detector only count for the current, but must be there
-            string range = Query("SENS:CURR:RANG?").Trim();
             string detector = Query("SENSe:CURRent:DETector?").Trim();
             WriteString(String.Format(CI, "CONF:HIST {0},{1},{2},{3},{4},IMM,{5}", function, range, detector, interval, bins, limits));
             string refused = GetNewErrors();

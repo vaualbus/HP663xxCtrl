@@ -9,7 +9,7 @@ namespace HP663xxCtrl {
         public SenseModeEnum Mode;
         public double TimeInterval;
         public double[][] Data;
-        public InstrumentState InstrState;
+        public InstrumentState? InstrState; // read after the measurement, null: not read
     }
 
     public enum ProgramOpType
@@ -25,7 +25,7 @@ namespace HP663xxCtrl {
         public double Low, High;
         public double t;
         public DateTime RecordTime;
-        public InstrumentState InstrState;
+        public InstrumentState? InstrState; // read with this point, null: not read
     }
     public enum OutputCompensationEnum {
         Low,
@@ -96,6 +96,11 @@ namespace HP663xxCtrl {
         public bool OutputEnabled2;
         public bool OVP; // Is OVP enabled?
         public bool OCP; // IS OCP enabled?
+        public bool WasLimiting; // output 1 was in current limit at any time since the last reading
+
+        // During a measurement: only what is measured has a value, the rest is NaN
+        public double? PeakI;
+        public bool Approximate; // from the bins of a histogram
     }
 
     public struct ProgramDetails {
@@ -133,6 +138,23 @@ namespace HP663xxCtrl {
         // Lower limit of a bin
         public double Level(int bin) {
             return Low + bin * BinWidth;
+        }
+
+        // Mean and highest level of the readings after an earlier histogram of the same
+        // run (null: all of them), as exact as the bins are narrow. NaN without readings.
+        public void Since(Histogram before, out double mean, out double top) {
+            double sum = 0, n = 0;
+            top = double.NaN;
+            for (int i = 0; i < Counts.Length; i++) {
+                double count = (double)Counts[i] - (before == null ? 0 : before.Counts[i]);
+                if (count <= 0)
+                    continue;
+                double level = Level(i) + BinWidth / 2;
+                sum += count * level;
+                n += count;
+                top = level;
+            }
+            mean = n > 0 ? sum / n : double.NaN;
         }
 
         // Share of the time in each bin
@@ -186,6 +208,12 @@ namespace HP663xxCtrl {
         void SetMeasureWindowType(MeasWindowType type);
 
         InstrumentState ReadState(bool measureCh2 = true, bool measureDVM = true);
+
+        // The flags and what is switched on, without measuring: also works during a log
+        // or a histogram. The readings are NaN.
+        bool HasStatusWhileMeasuring { get; }
+
+        InstrumentState ReadStatus();
 
         ProgramDetails ReadProgramDetails();
 

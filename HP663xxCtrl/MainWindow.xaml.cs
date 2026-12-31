@@ -210,6 +210,7 @@ namespace HP663xxCtrl {
             ChooseLogOutput = true;
             worker.LogerDatapointAcquired += (s, points) => OnWindowThread(() => HandleLogDatapoint(points));
             worker.HistogramRead += (s, histogram) => OnWindowThread(() => HandleHistogram(histogram));
+            worker.WarningChanged += (s, text) => OnWindowThread(() => ShowWarning(text));
             worker.ErrorOccurred += (s, text) => OnWindowThread(() => HandleError(text));
             worker.ErrorsRead += (s, text) => OnWindowThread(() => ErrorLog.Text = "Instrument errors: " + text);
             worker.FirmwareProgress += (s, percent) => OnWindowThread(() => ActivityText.Text = $"Reading firmware {percent} %");
@@ -311,6 +312,11 @@ namespace HP663xxCtrl {
             }
         }
 
+        private void ShowWarning(string text) {
+            WarningText.Text = text;
+            WarningBar.Visibility = text == "" ? Visibility.Collapsed : Visibility.Visible;
+        }
+
         private void ShowNotConnected(string text, string brush) {
             ShowConnection(text, brush);
             VM.IsConnected = false;
@@ -327,6 +333,8 @@ namespace HP663xxCtrl {
             // An old reading must not look like a present one
             Ch1VLabel.Text = Ch2VLabel.Text = DVMVLabel.Text = "-.---";
             Ch1ILabel.Text = Ch2ILabel.Text = "-.----";
+            Ch1PeakText.Visibility = Visibility.Collapsed;
+            ShowWarning("");
             ShowBadge(Ch1Badge, Ch1StatusLabel, "--", false, false);
             ShowBadge(Ch2Badge, Ch2StatusLabel, "--", false, false);
         }
@@ -345,28 +353,29 @@ namespace HP663xxCtrl {
 
         private void UpdateStateLabels(InstrumentState state)
         {
-            Ch1VLabel.Text = MainWindowVm.ReadingText(state.V, "F3");
+            bool about = state.Approximate;
+            Ch1VLabel.Text = MainWindowVm.LiveText(state.V, about ? "F2" : "F3", about);
             if (state.IRange > 1.1)
             {
-                Ch1ILabel.Text = MainWindowVm.ReadingText(state.I, "F4");
+                Ch1ILabel.Text = MainWindowVm.LiveText(state.I, about ? "F2" : "F4", about);
                 Ch1IUnit.Text = "A";
             }
             else
             {
-                Ch1ILabel.Text = MainWindowVm.ReadingText(state.I * 1000, "F3");
+                Ch1ILabel.Text = MainWindowVm.LiveText(state.I * 1000, about ? "F1" : "F3", about);
                 Ch1IUnit.Text = "mA";
             }
+            Ch1PeakText.Text = state.PeakI.HasValue ? $"Highest since the start: {state.PeakI.Value:F3} A" : "";
+            Ch1PeakText.Visibility = state.PeakI.HasValue ? Visibility.Visible : Visibility.Collapsed;
             ShowBadge(Ch1Badge, Ch1StatusLabel, MainWindowVm.StatusText1(state), state.OutputEnabled1, MainWindowVm.IsTripped1(state));
 
-            if (!double.IsNaN(state.V2))
-            {
-                Ch2VLabel.Text = MainWindowVm.ReadingText(state.V2, "F3");
-                Ch2ILabel.Text = MainWindowVm.ReadingText(state.I2, "F4"); // Always in amps
-            }
+            Ch2VLabel.Text = MainWindowVm.LiveText(state.V2, "F3", false);
+            Ch2ILabel.Text = MainWindowVm.LiveText(state.I2, "F4", false); // Always in amps
             ShowBadge(Ch2Badge, Ch2StatusLabel, MainWindowVm.StatusText2(state), state.OutputEnabled2, MainWindowVm.IsTripped2(state));
 
-            DVMVLabel.Text = MainWindowVm.ReadingText(state.DVM, "F3");
-            TemperatureText.Text = $"Air {state.AirTemperature:F0} \u00B0C    Heatsink {state.HeatsinkTemperature:F0} \u00B0C";
+            DVMVLabel.Text = MainWindowVm.LiveText(state.DVM, about ? "F2" : "F3", about);
+            if (!double.IsNaN(state.AirTemperature)) // not measured during a log
+                TemperatureText.Text = $"Air {state.AirTemperature:F0} \u00B0C    Heatsink {state.HeatsinkTemperature:F0} \u00B0C";
         }
 
         // Grey: off. Green: regulating the voltage. Orange: current limit or not regulated. Red: tripped.

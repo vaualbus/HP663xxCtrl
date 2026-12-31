@@ -25,6 +25,7 @@ namespace HP663xxCtrl
         public bool HasHighAlwaysComp { get; protected set; }
         public bool HasLocalRemoteComp { get; protected set; }
         public bool HasSenseProtection { get; protected set; }
+        public bool HasStatusWhileMeasuring { get; protected set; }
         public bool HasTemperatures { get; protected set; }
         public bool HasAcquisition { get; protected set; }
         public bool HasHistogram { get; protected set; }
@@ -239,6 +240,11 @@ namespace HP663xxCtrl
 
         public abstract InstrumentState ReadState(bool measureCh2 = true, bool measureDVM = true);
         public abstract ProgramDetails ReadProgramDetails();
+
+        public virtual InstrumentState ReadStatus()
+        {
+            throw new NotSupportedException("The status can only be read with the measurements.");
+        }
 
         //
         // Display

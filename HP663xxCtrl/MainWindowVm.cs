@@ -199,7 +199,7 @@ namespace HP663xxCtrl  {
             get { return _HistogramInterval; }
             set { Set(ref _HistogramInterval, value); }
         }
-        private int _HistogramBins = 512;
+        private int _HistogramBins = 1024;
         public int HistogramBins {
             get { return _HistogramBins; }
             set { Set(ref _HistogramBins, value); }
@@ -270,6 +270,12 @@ namespace HP663xxCtrl  {
         // "OVER" for a reading over the measuring range
         public static string ReadingText(double value, string format) {
             return double.IsInfinity(value) ? "OVER" : value.ToString(format);
+        }
+
+        // For the big readings: dashes for what is not measured now
+        public static string LiveText(double value, string format, bool approximate) {
+            if (double.IsNaN(value)) return "-.---";
+            return (approximate ? "~" : "") + ReadingText(value, format);
         }
 
         public static string StatusText1(InstrumentState state) {
