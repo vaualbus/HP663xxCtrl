@@ -168,6 +168,7 @@ namespace HP663xxCtrl {
     interface IFastSMU 
     {
         bool HasOutput2{get;}
+        bool OutputsTogether { get; } // one command switches both outputs
         bool HasDVM { get; }
         bool HasOVP { get; }
         bool HasOutputComp { get; }

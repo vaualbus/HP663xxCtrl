@@ -97,6 +97,7 @@ namespace HP663xxCtrl.Tests
         {
             var vm = new MainWindowVm();
             vm.HasChannel2 = twoOutputs;
+            vm.OutputsTogether = w.LastState.OutputsTogether;
             vm.V1 = v;
             vm.I1 = 0.5;
             vm.OVPLevel = level;
@@ -669,6 +670,60 @@ namespace HP663xxCtrl.Tests
             w.Stop();
         }
 
+        static void TestOlder66309()
+        {
+            foreach (string version in new[] { "A.02.02", "A.02.03", "A.02.03 with option 521", "A.02.04" })
+            {
+                Console.WriteLine("66309D " + version);
+                bool together = version == "A.02.02" || version == "A.02.03";
+                TestWorker w = new TestWorker("HEWLETT-PACKARD,66309D,0," + version.Substring(0, 7));
+                w.Fake.OneOutputSwitch = together;
+                var state = new InstrumentState();
+                w.NewState += (s, e) => state = e;
+                w.Start();
+                Wait(() => w.NewStates() > 1, "readings go on");
+                Check(state.OutputEnabled1 && state.OutputEnabled2 && !double.IsNaN(state.V2), "output 2 on and measured");
+                Check(w.LastState.OutputsTogether == together, together ? "one switch for both" : "a switch for each output");
+                Check(w.LastState.HasHighAlwaysComp == (version != "A.02.02"), "High always only from A.02.03");
+                Check(!w.LastState.HasHistogram && !w.LastState.HasLocalRemoteComp, "no histogram, no four compensation modes");
+                Check(Find(w.Fake.Commands(), "INST:COUP") >= 0 == !together, "outputs uncoupled only where possible");
+
+                string[] on = Apply(w, 4, true, false, false, 0, true);
+                Check(Find(on, together ? "OUTPUT ON" : "OUTPUT1 ON") >= 0, "output on");
+                Check(Find(on, "OUTPUT2 OFF") >= 0 == !together, "output 2 has its own command only where possible");
+                Check(Find(on, "OUTPUT OFF") < 0, "output 1 not switched off by output 2");
+                Check(Find(on, "VOLT2") >= 0, "voltage of output 2 set");
+                string[] off = Apply(w, 4, false, true, false, 0, true);
+                Check(Find(off, together ? "OUTPUT OFF" : "OUTPUT1 OFF") >= 0 && Find(off, together ? " ON" : "OUTPUT1 ON") < 0, "output off");
+
+                int start = w.Fake.Commands().Length;
+                w.RequestOutputsOff();
+                Wait(() => Find(w.Fake.Commands(), together ? "OUTPUT OFF" : "OUTPUT2 OFF", start) >= 0, "outputs off button");
+                w.RequestLog(OutputEnum.Output_2, SenseModeEnum.CURRENT, 0);
+                Wait(() => Find(w.Fake.Commands(), "MEAS:CURR2?", start) >= 0, "output 2 can be logged");
+                w.StopAcquireRequested = true;
+                Check(w.Errors.Count == 0, "no errors");
+                w.Stop();
+            }
+
+            Console.WriteLine("66309D: no answer, but no error either");
+            TestWorker lost = new TestWorker("HEWLETT-PACKARD,66309D,0,A.02.04");
+            lost.Fake.FailOn = "OUTP2?";
+            lost.Thread = new Thread(lost.ThreadMain);
+            lost.Thread.IsBackground = true;
+            lost.Thread.Start();
+            Wait(() => lost.Count(InstrumentWorker.StateEnum.ConnectionFailed) == 1, "connection fails, nothing is guessed");
+            lost.RequestShutdown();
+            lost.Thread.Join(5000);
+
+            Console.WriteLine("One switch in the window");
+            var vm = new MainWindowVm();
+            Check(vm.Output1Switch == "Output 1 on" && vm.HasOutput2Switch, "two switches normally");
+            vm.OutputsTogether = true;
+            Check(vm.Output1Switch == "Both outputs on" && !vm.HasOutput2Switch, "one for both");
+            Check(vm.BuildProgram(true, false, false, false).Enabled2 && !vm.BuildProgram(false, true, false, false).Enabled2, "output 2 follows output 1");
+        }
+
         static void TestOutputsOff()
         {
             Console.WriteLine("Outputs off while logging");
@@ -770,6 +825,7 @@ namespace HP663xxCtrl.Tests
                 { "refused", TestRefused },
                 { "errors", TestErrors },
                 { "models", TestOtherModels },
+                { "older66309", TestOlder66309 },
                 { "off", TestOutputsOff },
                 { "simulator", TestSimulator },
                 { "firmware", TestFirmware },

@@ -10,7 +10,7 @@ namespace HP663xxCtrl.Tests
         static readonly string[] Ids =
         {
             "HEWLETT-PACKARD,66319D,0,A.03.01", "HEWLETT-PACKARD,66319D,0,A.02.01",
-            "HEWLETT-PACKARD,66309D,0,A.02.03", "HEWLETT-PACKARD,66321D,0,A.03.01",
+            "HEWLETT-PACKARD,66309D,0,A.02.02", "HEWLETT-PACKARD,66309D,0,A.02.03", "HEWLETT-PACKARD,66309D,0,A.02.04", "HEWLETT-PACKARD,66321D,0,A.03.01",
             "HEWLETT-PACKARD,66332A,0,A.01.03", "KEITHLEY INSTRUMENTS INC.,MODEL 2304A,0,A01",
             "Keysight Technologies,B2961A,0,1.0", "Keysight Technologies,B2962A,0,1.0",
         };
@@ -47,7 +47,7 @@ namespace HP663xxCtrl.Tests
                       : HP663xx.SupportsIDN(id) ? (IFastSMU)new HP663xx(fake.Session)
                       : new B296x(fake.Session);
                 });
-                Step("Capabilities", () => string.Join(" ", d.HasOutput2, d.HasDVM, d.HasOVP, d.HasOutputComp, d.HasHighAlwaysComp,
+                Step("Capabilities", () => string.Join(" ", d.HasOutput2, d.OutputsTogether, d.HasDVM, d.HasOVP, d.HasOutputComp, d.HasHighAlwaysComp,
                     d.HasAcquisition, d.HasSenseProtection, d.HasTwoMeasureChannels, d.NumOfPresets));
                 Step("ReadProgramDetails", () =>
                 {

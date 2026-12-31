@@ -75,6 +75,7 @@ namespace HP663xxCtrl
             public bool HasOutputCompensation;
             public bool HasTwoMeasureChannels;
             public bool HasSeprateEnableChannels;
+            public bool OutputsTogether;
             public int  NumOfPresetPrograms;
             public bool HasHighAlwaysComp;
             public bool HasLocalRemoteComp;
@@ -138,6 +139,7 @@ namespace HP663xxCtrl
                 HasTwoMeasureChannels = HasTwoMeasureChannels,
                 HasSeprateEnableChannels = HasSeprateEnableChannels,
                 NumOfPresetPrograms = NumOfPresetPrograms,
+                OutputsTogether = dev != null && dev.OutputsTogether,
                 HasHighAlwaysComp = dev != null && dev.HasHighAlwaysComp,
                 HasLocalRemoteComp = dev != null && dev.HasLocalRemoteComp,
                 HasAcquisition = dev != null && dev.HasAcquisition,

@@ -19,6 +19,8 @@ namespace HP663xxCtrl.Tests
         public string RefuseOn;        // a command containing this puts an error in the queue
         public bool NoTemperatures;    // firmware without DIAG:TEMP
         public bool NoRoughVoltage;    // firmware without DIAG:VOLT:OSD
+        public bool OneOutputSwitch;   // OUTP2 and INST:COUP refused, as by the older 66309
+        public bool NoH2;              // OUTP:TYPE H2 refused, as by A.02.02
         public string CurrentRange = "1";
         public bool LimitedOnce;       // the current limit was reached for a moment
         public string CompMode = "HREMOTE";
@@ -34,6 +36,9 @@ namespace HP663xxCtrl.Tests
         public FakeInstrument(string idn)
         {
             Idn = idn;
+            // From the firmware: A.02.02 has no such commands, A.02.03 needs option 521 for them
+            NoH2 = idn.Contains(",66309") && idn.EndsWith("A.02.02");
+            OneOutputSwitch = NoH2 || idn.Contains(",66309") && idn.EndsWith("A.02.03");
             AsciiFormat = true;
             object io = new Proxy(typeof(IMessageBasedFormattedIO), FormattedIO).GetTransparentProxy();
             object raw = new Proxy(typeof(IMessageBasedRawIO), RawIO).GetTransparentProxy();
@@ -45,6 +50,13 @@ namespace HP663xxCtrl.Tests
                 if (name == "Dispose") Disposed = true;
                 return null;
             }).GetTransparentProxy();
+        }
+
+        private bool Refused(string cmd)
+        {
+            string upper = cmd.ToUpper();
+            return OneOutputSwitch && (upper.Contains("OUTP2") || upper.Contains("OUTPUT2") || upper.Contains("INST:COUP")) ||
+                NoH2 && upper.EndsWith("TYPE H2");
         }
 
         public string[] Commands()
@@ -146,6 +158,8 @@ namespace HP663xxCtrl.Tests
                     if (last.StartsWith("FORMAT ")) IntegerFormat = last.StartsWith("FORMAT INT");
                     if (last.StartsWith("ABORT")) block = null;
                     if (RefuseOn != null && last.Contains(RefuseOn)) ErrorQueue.Enqueue("-222,\"Data out of range\"");
+                    if (Refused(last)) ErrorQueue.Enqueue("-113,\"Undefined header\"");
+                    if (last.StartsWith("*CLS")) ErrorQueue.Clear();
                     if (last.StartsWith("*RST")) AsciiFormat = true;
                     if (last.StartsWith("FORMAT REAL")) AsciiFormat = false;
                     return null;
@@ -156,6 +170,7 @@ namespace HP663xxCtrl.Tests
                     FailOn = null;
                     throw new TimeoutException("timeout");
                 }
+                if (Refused(last)) throw new TimeoutException("timeout");
                 if (NoRoughVoltage && last.StartsWith("DIAG:VOLT")) throw new TimeoutException("timeout");
                 if (NoTemperatures && last.StartsWith("DIAG:TEMP")) throw new TimeoutException("timeout");
                 if (name == "ReadLineBinaryBlockOfSingle")

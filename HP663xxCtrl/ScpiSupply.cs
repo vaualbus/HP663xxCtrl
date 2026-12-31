@@ -19,6 +19,8 @@ namespace HP663xxCtrl
 
         // Set by the constructor of the driver, false when not mentioned there
         public bool HasOutput2 { get; protected set; }
+        public bool OutputsTogether { get; protected set; }
+        protected bool SwitchesOutput2 { get { return HasOutput2 && !OutputsTogether; } }
         public bool HasDVM { get; protected set; }
         public bool HasOVP { get; protected set; }
         public bool HasOutputComp { get; protected set; }
@@ -190,13 +192,13 @@ namespace HP663xxCtrl
         public void EnableOutput(OutputEnum channel, bool enabled)
         {
             // A plain OUTPUT command acts on output 1, so channel 2 must be
-            // ignored on instruments that only have one output.
-            if (channel == OutputEnum.Output_2 && !HasOutput2)
+            // ignored on instruments that only have one output, or switch both with it.
+            if (channel == OutputEnum.Output_2 && !SwitchesOutput2)
             {
                 return;
             }
             string number = "";
-            if (HasOutput2)
+            if (SwitchesOutput2)
             {
                 number = channel == OutputEnum.Output_1 ? "1" : "2";
             }
@@ -205,13 +207,13 @@ namespace HP663xxCtrl
 
         public OutputEnum GetOutputState()
         {
-            string[] on = QueryString(HasOutput2 ? ":OUTP:STAT?;:OUTP2:STAT?" : ":OUTP:STAT?");
+            string[] on = QueryString(SwitchesOutput2 ? ":OUTP:STAT?;:OUTP2:STAT?" : ":OUTP:STAT?");
             OutputEnum result = OutputEnum.Output_None;
             if (on[0] == "1")
             {
                 result |= OutputEnum.Output_1;
             }
-            if (HasOutput2 && on[1] == "1")
+            if (HasOutput2 && on[SwitchesOutput2 ? 1 : 0] == "1")
             {
                 result |= OutputEnum.Output_2;
             }

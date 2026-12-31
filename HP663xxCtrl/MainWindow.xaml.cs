@@ -263,6 +263,7 @@ namespace HP663xxCtrl {
                     ActivityText.Text = "Idle";
 
                     VM.HasChannel2 = data.HasSeprateEnableChannels;
+                    VM.OutputsTogether = data.OutputsTogether;
                     VM.HasDVM = data.HasDVM;
                     VM.HasAcquisition = data.HasAcquisition;
                     VM.HasOutputComp = data.HasOutputCompensation;

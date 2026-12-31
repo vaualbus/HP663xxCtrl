@@ -125,6 +125,23 @@ namespace HP663xxCtrl  {
             set { Set(ref _HasChannel2, value); }
         }
 
+        // One switch for both outputs, the one of output 1
+        bool _OutputsTogether;
+        public bool OutputsTogether {
+            get { return _OutputsTogether; }
+            set { Set(ref _OutputsTogether, value); Output1Switch = value ? "Both outputs on" : "Output 1 on"; HasOutput2Switch = !value; }
+        }
+        string _Output1Switch = "Output 1 on";
+        public string Output1Switch {
+            get { return _Output1Switch; }
+            private set { Set(ref _Output1Switch, value); }
+        }
+        bool _HasOutput2Switch = true;
+        public bool HasOutput2Switch {
+            get { return _HasOutput2Switch; }
+            private set { Set(ref _HasOutput2Switch, value); }
+        }
+
         private double _OVPLevel = 20;
         public double OVPLevel {
             get { return _OVPLevel; }
@@ -219,7 +236,7 @@ namespace HP663xxCtrl  {
         public ProgramDetails BuildProgram(bool enabled1, bool enabled2, bool ocp, bool ovp) {
             ProgramDetails details = new ProgramDetails();
             details.Enabled1 = enabled1;
-            details.Enabled2 = HasChannel2 && enabled2;
+            details.Enabled2 = HasChannel2 && (OutputsTogether ? enabled1 : enabled2);
             details.OCP = ocp;
             details.OVP = ovp;
             details.OVPVal = ovp ? OVPLevel : double.NaN;

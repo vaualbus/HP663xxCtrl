@@ -28,6 +28,7 @@ namespace HP663xxCtrl
         private double logTime;
 
         public bool HasOutput2 { get { return true; } }
+        public bool OutputsTogether { get { return false; } }
         public bool HasDVM { get { return true; } }
         public bool HasOVP { get { return true; } }
         public bool HasOutputComp { get { return true; } }

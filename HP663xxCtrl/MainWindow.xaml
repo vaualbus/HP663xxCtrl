@@ -143,7 +143,7 @@
                                 <CheckBox x:Name="OCPCheckbox" Grid.Column="2" Content="OCP" IsEnabled="{Binding CanEdit}"
                                           ToolTip="Overcurrent protection: switches the output off when the current limit is reached"/>
                             </Grid>
-                            <CheckBox x:Name="EnableOutputCheckbox" Content="Output 1 on" Margin="0,10,0,0" IsEnabled="{Binding CanEdit}"/>
+                            <CheckBox x:Name="EnableOutputCheckbox" Content="{Binding Output1Switch}" Margin="0,10,0,0" IsEnabled="{Binding CanEdit}"/>
                         </StackPanel>
                     </Border>
 
@@ -184,7 +184,8 @@
                                     <numericInput:DoubleBox x:Name="CH2ITextBox" MinValue="0" Value="{Binding I2}"/>
                                 </StackPanel>
                             </Grid>
-                            <CheckBox x:Name="Enable2OutputCheckbox" Content="Output 2 on" Margin="0,10,0,0" IsEnabled="{Binding CanEdit}"/>
+                            <CheckBox x:Name="Enable2OutputCheckbox" Content="Output 2 on" Margin="0,10,0,0" IsEnabled="{Binding CanEdit}"
+                                      Visibility="{Binding HasOutput2Switch, Converter={StaticResource BoolToVisibility}}"/>
                         </StackPanel>
                     </Border>
 

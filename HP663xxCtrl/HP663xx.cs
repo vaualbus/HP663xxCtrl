@@ -319,6 +319,19 @@ namespace HP663xxCtrl
                 }
                 break;
             }
+
+            // "High always" came with A.02.03
+            if (int.Parse(versionParts[1], CI) == 2 && int.Parse(versionParts[2], CI) < 3 || int.Parse(versionParts[1], CI) < 2)
+            {
+                HasHighAlwaysComp = false;
+            }
+
+            // The older 66309 switch both outputs with one command. The version does not
+            // tell: A.02.03 has OUTP2, but only accepts it with option 521.
+            if (CurrentModel == Models.Model_66309B || CurrentModel == Models.Model_66309D)
+            {
+                OutputsTogether = Refuses("OUTP2?");
+            }
             SetupSession();
             HasTemperatures = Answers(TemperatureQuery, 2);
             HasRoughVoltage = Answers(RoughVoltageQuery, 1);
@@ -333,6 +346,31 @@ namespace HP663xxCtrl
         // Not in the manual, and not in the 66332A.
         private const string RoughVoltageQuery = "DIAG:VOLT:OSD?";
         private bool HasRoughVoltage;
+
+        // True only when the instrument reports an error. No answer without one is a
+        // problem of the connection: guessing could leave output 2 on.
+        private bool Refuses(string query)
+        {
+            try
+            {
+                dev.TimeoutMilliseconds = 1000;
+                QueryString(query);
+                return false;
+            }
+            catch (Exception)
+            {
+                dev.Clear();
+                if (GetNewErrors() == "")
+                {
+                    throw;
+                }
+                return true;
+            }
+            finally
+            {
+                dev.TimeoutMilliseconds = 5000;
+            }
+        }
 
         private bool Answers(string query, int count)
         {
@@ -391,12 +429,12 @@ namespace HP663xxCtrl
             }
 
             // Uncouple the outputs, to control output 1 and 2 separately
-            if (HasOutput2)
+            if (SwitchesOutput2)
             {
                 WriteString("INST:COUP:OUTP:STAT NONE");
             }
 
-            // Firmware A.02.02 has no INST:COUP. Errors from now on are ours to report.
+            // Errors from now on are ours to report.
             ClearErrors();
         }
 
@@ -404,12 +442,12 @@ namespace HP663xxCtrl
         {
             var parts = QueryString("OUTP1?;VOLT?;CURR?;"
                 + ":VOLT:PROT:STAT?;:VOLT:PROT?;:CURR:PROT:STAT?" +
-                (HasOutput2 ? ";:VOLT2?;CURR2?;OUTP2?"  : ""));
+                (HasOutput2 ? ";:VOLT2?;CURR2?" : "") + (SwitchesOutput2 ? ";:OUTP2?" : ""));
 
             ProgramDetails details = new ProgramDetails() 
             {
                 Enabled1 = (parts[0] == "1"),
-                Enabled2 = HasOutput2 ? (parts[8] == "1") : false,
+                Enabled2 = HasOutput2 && parts[SwitchesOutput2 ? 8 : 0] == "1",
                 V1 = double.Parse(parts[1],CI),
                 I1 = double.Parse(parts[2],CI),
                 OVP = (parts[3] == "1"),
@@ -504,7 +542,7 @@ namespace HP663xxCtrl
             // 20 ms, and keeps there what happened until it is read.
             // ~23 ms
             var statusParts = QueryString("stat:oper:cond?;:stat:ques:cond?;:sense:curr:range?;" +
-                ":OUTP1?;VOLTage:PROTection:STAT?;:CURR:PROT:STAT?" +  ( HasOutput2 ? 
+                ":OUTP1?;VOLTage:PROTection:STAT?;:CURR:PROT:STAT?" +  ( SwitchesOutput2 ? 
                 ";:OUTP2?" : "" ) + ";:STAT:OPER?");
 
             ret.Flags = DecodeFlags( 
@@ -520,9 +558,9 @@ namespace HP663xxCtrl
             // Out enable state
             //
             ret.OutputEnabled1 = statusParts[3] == "1";
-            ret.OutputEnabled2 = HasOutput2 ? ( statusParts[6] == "1" ) : false;
+            ret.OutputEnabled2 = HasOutput2 && statusParts[SwitchesOutput2 ? 6 : 3] == "1";
 
-            var events = (OperationStatusEnum)int.Parse(statusParts[HasOutput2 ? 7 : 6], CI);
+            var events = (OperationStatusEnum)int.Parse(statusParts[SwitchesOutput2 ? 7 : 6], CI);
             ret.WasLimiting = ret.Flags.CCPositive || events.HasFlag(OperationStatusEnum.CCPositive);
             return ret;
         }
