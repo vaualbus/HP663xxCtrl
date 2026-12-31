@@ -23,6 +23,7 @@ namespace HP663xxCtrl {
         MainWindowVm VM;
 
         bool ZedgraphLoggingMode = false;
+        bool ChooseLogOutput = false; // on the first settings read after connecting
 
         AcquisitionData AcqDataRecord = null;
 
@@ -203,6 +204,7 @@ namespace HP663xxCtrl {
             worker.NewState += (s, state) => OnWindowThread(() => UpdateStateLabels(state));
             worker.DataAcquired += (s, data) => OnWindowThread(() => HandleDataAcquired(data));
             worker.ProgramDetailsReadback += (s, details) => OnWindowThread(() => HandleProgramDetailsReadback(details));
+            ChooseLogOutput = true;
             worker.LogerDatapointAcquired += (s, points) => OnWindowThread(() => HandleLogDatapoint(points));
             worker.ErrorOccurred += (s, text) => OnWindowThread(() => HandleError(text));
             worker.ErrorsRead += (s, text) => OnWindowThread(() => ErrorLog.Text = "Instrument errors: " + text);
@@ -264,8 +266,9 @@ namespace HP663xxCtrl {
                     VM.HasSenseProtection = data.HasSenseProtection;
                     if (!data.HasTwoMeasureChannels) {
                         AcqOutChannel1.IsChecked = true;
-                        LogOutChannel1.IsChecked = true;
                     }
+                    if (!data.HasSeprateEnableChannels)
+                        LogOutChannel1.IsChecked = true;
                     if (!data.HasDVM && LogDVMRadioButton.IsChecked.Value)
                         LogCurrentRadioButton.IsChecked = true;
 
@@ -432,6 +435,13 @@ namespace HP663xxCtrl {
                 case CurrentDetectorEnum.ACDC: ACDCDetectorComboBox.SelectedIndex = 1; break;
             }
 
+            if (ChooseLogOutput) {
+                // Log the output in use, when only one is on
+                ChooseLogOutput = false;
+                if (details.HasOutput2 && details.Enabled1 != details.Enabled2)
+                    (details.Enabled2 ? LogOutChannel2 : LogOutChannel1).IsChecked = true;
+            }
+
             // Same order as the list: Low, High, High always
             if (details.Compensation.HasValue)
                 OutCompMode.SelectedIndex = (int)details.Compensation.Value;
@@ -506,7 +516,9 @@ namespace HP663xxCtrl {
                 mode = SenseModeEnum.CURRENT;
             else
                 mode = SenseModeEnum.DVM;
-            zgc.GraphPane.YAxis.Title.Text = mode == SenseModeEnum.CURRENT ? "Current (A)" : "Voltage (V)";
+            string output = VM.HasChannel2 ? (GetSelectedChannel() == OutputEnum.Output_2 ? "Output 2 " : "Output 1 ") : "";
+            zgc.GraphPane.YAxis.Title.Text = mode == SenseModeEnum.CURRENT ? output + "Current (A)" :
+                mode == SenseModeEnum.VOLTAGE ? output + "Voltage (V)" : "DVM Voltage (V)";
             zgc.Invalidate();
 
             VM.IsLogging = true;

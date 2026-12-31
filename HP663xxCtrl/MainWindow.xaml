@@ -354,7 +354,7 @@
                                                 <RadioButton GroupName="LogSenseMode" x:Name="LogDVMRadioButton" Content="DVM" IsEnabled="{Binding HasDVM}"/>
                                             </StackPanel>
                                         </StackPanel>
-                                        <StackPanel Margin="0,0,16,8" Visibility="{Binding HasTwoMeasureChannels, Converter={StaticResource BoolToVisibility}}">
+                                        <StackPanel Margin="0,0,16,8" Visibility="{Binding HasChannel2, Converter={StaticResource BoolToVisibility}}">
                                             <TextBlock Text="Output" Style="{StaticResource FieldLabel}"/>
                                             <StackPanel Orientation="Horizontal">
                                                 <RadioButton GroupName="LogChannelSel" Content="1" x:Name="LogOutChannel1" IsChecked="True"/>

@@ -199,6 +199,37 @@ namespace HP663xxCtrl.Tests
             Check(!w.StopAcquireRequested, "stop request cleared");
             w.Stop();
 
+            foreach (string idn in new[] { A66319D, A66319D_NoDLog })
+            {
+                Console.WriteLine("Logging output 2: " + idn);
+                w = new TestWorker(idn).Start();
+                var points = new List<LoggerDatapoint>();
+                w.LogerDatapointAcquired += (s, e) => { lock (points) points.AddRange(e); };
+                start = w.Fake.Commands().Length;
+                w.RequestLog(OutputEnum.Output_2, SenseModeEnum.CURRENT, 0.05);
+                Wait(() => { lock (points) return points.Count >= 10; }, "points received");
+                w.StopAcquireRequested = true;
+                w.Stop();
+                Check(points.TrueForAll(p => p.Mean == 0.5), "the current is the one of output 2");
+                double period = (points[9].t - points[0].t) / 9;
+                Check(period > 0.045 && period < 0.08, "interval kept: " + period.ToString("F3") + " s");
+                Check(Find(w.Fake.Commands(), "DLOG", start) < 0, "output 1 is not logged");
+            }
+
+            Console.WriteLine("Data log of output 1 at 0.5 A");
+            w = new TestWorker(A66319D);
+            w.Fake.DLogBlocks.Enqueue(FakeInstrument.DLogBlock(0.5f, 0.5f));
+            w.Fake.DLogBlocks.Enqueue(FakeInstrument.DLogBlock(0.75f));
+            var log1 = new List<LoggerDatapoint>();
+            w.LogerDatapointAcquired += (s, e) => { lock (log1) log1.AddRange(e); };
+            w.Start();
+            w.RequestLog(OutputEnum.Output_1, SenseModeEnum.CURRENT, 0.01);
+            Wait(() => { lock (log1) return log1.Count >= 3; }, "points received");
+            Check(log1[0].Mean == 0.5 && log1[1].Mean == 0.5 && log1[2].Mean == 0.75, "mean");
+            Check(log1[0].Min == 0.375 && log1[0].Max == 0.75, "minimum and maximum");
+            w.StopAcquireRequested = true;
+            w.Stop();
+
             Console.WriteLine("Data log, PC set to Italian");
             CultureInfo old = CultureInfo.DefaultThreadCurrentCulture;
             CultureInfo.DefaultThreadCurrentCulture = new CultureInfo("it-IT");

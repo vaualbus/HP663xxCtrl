@@ -155,6 +155,16 @@ namespace HP663xxCtrl
             return 1.234 + Noise(1e-3); // DVM
         }
 
+        private double Output2Current()
+        {
+            return (set.Enabled2 ? Math.Min(set.V2 / 100, set.I2) : 0) + Noise(1e-4);
+        }
+
+        private double Output2Voltage()
+        {
+            return (set.Enabled2 ? Math.Min(set.V2 / 100, set.I2) * 100 : 0) + Noise(1e-3);
+        }
+
         public InstrumentState ReadState(bool measureCh2 = true, bool measureDVM = true)
         {
             Thread.Sleep(50); // a real one is not faster
@@ -179,12 +189,10 @@ namespace HP663xxCtrl
             state.Flags.CCPositive = on && set.I1 < 0.05;
             state.Flags.CV = on && !state.Flags.CCPositive;
 
-            double i2 = set.V2 / 100;
-            state.Flags.CC2 = set.Enabled2 && i2 > set.I2;
+            state.Flags.CC2 = set.Enabled2 && set.V2 / 100 > set.I2;
             state.Flags.CV2 = set.Enabled2 && !state.Flags.CC2;
-            if (state.Flags.CC2) i2 = set.I2;
-            state.V2 = (set.Enabled2 ? i2 * 100 : 0) + Noise(1e-3);
-            state.I2 = (set.Enabled2 ? i2 : 0) + Noise(1e-4);
+            state.V2 = Output2Voltage();
+            state.I2 = Output2Current();
             state.DVM = Sample(SenseModeEnum.DVM, 0);
             return state;
         }
@@ -236,6 +244,19 @@ namespace HP663xxCtrl
         {
             Thread.Sleep(100);
             var result = new List<LoggerDatapoint>();
+            if (channel == OutputEnum.Output_2 && mode != SenseModeEnum.DVM)
+            {
+                // Single readings, like the real one
+                if (clock.Elapsed.TotalSeconds < logTime) return result.ToArray();
+                var single = new LoggerDatapoint();
+                single.Mean = mode == SenseModeEnum.CURRENT ? Output2Current() : Output2Voltage();
+                single.Min = single.Max = single.RMS = single.Low = single.High = double.NaN;
+                single.t = clock.Elapsed.TotalSeconds;
+                single.RecordTime = DateTime.Now;
+                logTime += interval;
+                result.Add(single);
+                return result.ToArray();
+            }
             while (logTime + interval <= clock.Elapsed.TotalSeconds)
             {
                 var point = new LoggerDatapoint();

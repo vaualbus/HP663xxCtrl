@@ -93,6 +93,39 @@ namespace HP663xxCtrl
         private const double MinDLogPeriod = 0.0050076;
         private int DLogErrors;
 
+        // Output 2 has no data log and no sweep settings: every point is a MEASure
+        // query, which always averages 2048 readings (32 ms).
+        private double Output2LogInterval;
+        private double Output2NextPoint;
+
+        private LoggerDatapoint[] LogOutput2(SenseModeEnum mode)
+        {
+            double wait = Output2NextPoint - LoggingStopwatch.Elapsed.TotalSeconds;
+            if (wait > 0)
+            {
+                // In short steps, to stop soon when asked
+                System.Threading.Thread.Sleep((int)Math.Ceiling(Math.Min(wait, 0.1) * 1000));
+                if (wait > 0.1)
+                {
+                    return new LoggerDatapoint[0];
+                }
+            }
+
+            var point = new LoggerDatapoint();
+            point.t = LoggingStopwatch.Elapsed.TotalSeconds;
+            Output2NextPoint = Math.Max(Output2NextPoint + Output2LogInterval, point.t);
+            point.Mean = QuerySingleDouble(mode == SenseModeEnum.CURRENT ? "MEAS:CURR2?" : "MEAS:VOLT2?");
+            point.RecordTime = DateTime.Now;
+            point.Min = point.Max = point.RMS = point.Low = point.High = double.NaN; // not measured
+            return new LoggerDatapoint[] { point };
+        }
+
+        // The DVM is not part of an output
+        private bool IsOutput2Log(OutputEnum channel, SenseModeEnum mode)
+        {
+            return channel == OutputEnum.Output_2 && HasOutput2 && mode != SenseModeEnum.DVM;
+        }
+
         public override void SetMeasureWindowType(MeasWindowType type)
         {
             switch (type)
@@ -473,6 +506,14 @@ namespace HP663xxCtrl
                 throw new Exception();
             }
 
+            if (IsOutput2Log(channel, mode))
+            {
+                Output2LogInterval = interval > 0 ? interval : 0;
+                Output2NextPoint = 0;
+                LoggingStopwatch = System.Diagnostics.Stopwatch.StartNew();
+                return;
+            }
+
             switch (mode) 
             {
                 case SenseModeEnum.DVM:     { modeString = "DVM";   } break;
@@ -531,6 +572,11 @@ namespace HP663xxCtrl
 
         public override LoggerDatapoint[] EndLogging(OutputEnum channel, SenseModeEnum mode) 
         {
+            if (IsOutput2Log(channel, mode))
+            {
+                return LogOutput2(mode);
+            }
+
             LoggerDatapoint ret = new LoggerDatapoint();
 
             double[] parts = null;

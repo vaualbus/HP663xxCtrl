@@ -46,8 +46,41 @@ namespace HP663xxCtrl.Tests
             lock (Log) { return Log.ToArray(); }
         }
 
+        public Queue<byte[]> DLogBlocks = new Queue<byte[]>(); // answers to FETC:ARR:DLOG?
+        private byte[] block;
+
+        // The format of the 66319D: "#", the length, three times the number of points,
+        // then mean, minimum and maximum of each, as big endian floats and a newline
+        public static byte[] DLogBlock(params float[] means)
+        {
+            var values = new List<float> { means.Length, means.Length, means.Length };
+            foreach (float mean in means) values.AddRange(new[] { mean, mean - 0.125f, mean + 0.25f });
+            string length = (values.Count * 4).ToString();
+            var bytes = new List<byte>(System.Text.Encoding.ASCII.GetBytes("#" + length.Length + length));
+            foreach (float value in values)
+            {
+                byte[] b = BitConverter.GetBytes(value);
+                Array.Reverse(b);
+                bytes.AddRange(b);
+            }
+            bytes.Add(10);
+            return bytes.ToArray();
+        }
+
         private object RawIO(string name, object[] args)
         {
+            if (name == "Read" && last.StartsWith("FETC:ARR:DLOG?") && (block != null || DLogBlocks.Count > 0))
+            {
+                if (block == null)
+                {
+                    block = DLogBlocks.Dequeue();
+                    return new byte[] { block[0] };
+                }
+                var rest = new byte[block.Length - 1];
+                Array.Copy(block, 1, rest, 0, rest.Length);
+                block = null;
+                return rest;
+            }
             throw new TimeoutException("no data log data");
         }
 
@@ -97,6 +130,7 @@ namespace HP663xxCtrl.Tests
             }
             if (upper.StartsWith("CONF:DLOG?")) return "CURR,3,ACDC,0.0050076,1024,IMM";
             if (upper.Contains("DET") && upper.EndsWith("?")) return "ACDC";
+            if (upper == "MEAS:CURR2?") return "0.5";
             if (upper == "OUTP:TYPE?") return "HIGH";
             if (upper.Contains("TINT?")) return "1.56E-5";
             if (upper.StartsWith("DIAG:PEEK"))
