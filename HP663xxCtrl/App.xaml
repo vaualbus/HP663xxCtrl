@@ -8,6 +8,8 @@
                 <!-- Default theme; MainWindow swaps this at runtime/startup based on the
                      saved user preference (Properties.Settings.Default.Theme). -->
                 <ResourceDictionary Source="Themes/LightTheme.xaml"/>
+                <!-- How the controls look, in the colours of the theme -->
+                <ResourceDictionary Source="Themes/Controls.xaml"/>
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

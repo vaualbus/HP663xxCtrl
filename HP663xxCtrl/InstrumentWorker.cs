@@ -30,7 +30,8 @@ namespace HP663xxCtrl
             ProgramOp,
             ResetInstrument,
             ReadProgramDetails,
-            GetErrors
+            GetErrors,
+            OutputsOff
         }
         private struct Command
         {
@@ -100,7 +101,6 @@ namespace HP663xxCtrl
 
         public volatile uint refreshDelay_ms = 1000;
         public volatile bool StopAcquireRequested = false;
-        public volatile OutputEnum CurrentSelectedChannel = OutputEnum.Output_None;
         
         public event EventHandler WorkerDone;
         public event EventHandler<MeasArray> DataAcquired;
@@ -164,7 +164,7 @@ namespace HP663xxCtrl
             int lastPercent = -1;
             for (uint address = 0; address < words; address += 4)
             {
-                if (StopRequested)
+                if (StopRequested || StopAcquireRequested)
                 {
                     return; // nothing is saved: half a dump looks like a good one
                 }
@@ -202,6 +202,23 @@ namespace HP663xxCtrl
                     dev.Recover();
                 }
             }
+        }
+
+        private void DoOutputsOff()
+        {
+            StopAcquireRequested = false;
+            try
+            {
+                dev.EnableOutput(OutputEnum.Output_1, false);
+            }
+            finally
+            {
+                if (dev.HasOutput2)
+                {
+                    dev.EnableOutput(OutputEnum.Output_2, false);
+                }
+            }
+            ReadProgramDetails();
         }
 
         private void DoClearProtection()
@@ -341,18 +358,9 @@ namespace HP663xxCtrl
                 remaining -= count;
             }
 
-            RestoreOutput();
+            // Some instruments switch the output on to measure: put it back.
+            dev.RestoreOutState(arg.SelectedChannel);
             MeasurementEnded();
-        }
-
-        // Some instruments switch the output on to measure: put it back.
-        private void RestoreOutput()
-        {
-            if (CurrentSelectedChannel != OutputEnum.Output_None)
-            {
-                dev.RestoreOutState(CurrentSelectedChannel);
-                CurrentSelectedChannel = OutputEnum.Output_None;
-            }
         }
 
         private void MeasurementEnded()
@@ -393,7 +401,8 @@ namespace HP663xxCtrl
             // The instrument keeps logging by itself until it is told to stop.
             dev.AbortMeasurement();
 
-            RestoreOutput();
+            // Some instruments switch the output on to measure: put it back.
+            dev.RestoreOutState(channel);
             MeasurementEnded();
         }
 
@@ -541,6 +550,14 @@ namespace HP663xxCtrl
             });
         }
 
+        // Switches everything off now: a running measurement, log or firmware
+        // download is stopped first.
+        public void RequestOutputsOff()
+        {
+            StopAcquireRequested = true;
+            EventQueue.Add(new Command() { cmd = CommandEnum.OutputsOff });
+        }
+
         public void RequestErrors()
         {
             EventQueue.Add(new Command() { cmd = CommandEnum.GetErrors });
@@ -556,6 +573,36 @@ namespace HP663xxCtrl
             return (IMessageBasedSession)GlobalResourceManager.Open(VisaAddress, AccessModes.None, 1000);
         }
 
+        // Picks the driver for whatever answers at the address
+        private static IFastSMU CreateDriver(IMessageBasedSession visaDev)
+        {
+            IFastSMU driver;
+            visaDev.Clear();
+
+
+            visaDev.FormattedIO.WriteLine("*IDN?");
+            string idn = visaDev.FormattedIO.ReadLine();
+            if (K2304.SupportsIDN(idn))
+            {
+                driver = new K2304(visaDev);
+            }
+            else if (HP663xx.SupportsIDN(idn))
+            {
+                driver = new HP663xx(visaDev);
+            }
+            else if (B296x.SupportsIDN(idn))
+            {
+                driver = new B296x(visaDev);
+
+                // Copied from example code.
+                visaDev.TerminationCharacter = 10;
+                visaDev.TerminationCharacterEnabled = true;
+            }
+            else
+                throw new Exception("unsupported device");
+            return driver;
+        }
+
         public void ThreadMain()
         {
             // have to open the device to find the ID 
@@ -563,30 +610,15 @@ namespace HP663xxCtrl
             string connectError = "";
             try
             {
-                visaDev = OpenSession();
-                visaDev.Clear();
-
-
-                visaDev.FormattedIO.WriteLine("*IDN?");
-                string idn = visaDev.FormattedIO.ReadLine();
-                if (K2304.SupportsIDN(idn))
+                if (VisaAddress == SimulatedSupply.Address)
                 {
-                    dev = new K2304(visaDev);
-                }
-                else if (HP663xx.SupportsIDN(idn))
-                {
-                    dev = new HP663xx(visaDev);
-                }
-                else if (B296x.SupportsIDN(idn))
-                {
-                    dev = new B296x(visaDev);
-
-                    // Copied from example code.
-                    visaDev.TerminationCharacter = 10;
-                    visaDev.TerminationCharacterEnabled = true;
+                    dev = new SimulatedSupply();
                 }
                 else
-                    throw new Exception("unsupported device");
+                {
+                    visaDev = OpenSession();
+                    dev = CreateDriver(visaDev);
+                }
 
                 if (dev != null)
                 {
@@ -684,11 +716,19 @@ namespace HP663xxCtrl
                     {
                         failures++;
                     }
-                    try { dev.Recover(); } catch (Exception ex2) { Debug.WriteLine(ex2.Message); }
-
-                    if (running == CommandEnum.Acquire || running == CommandEnum.Log)
+                    bool measuring = running == CommandEnum.Acquire || running == CommandEnum.Log;
+                    try
                     {
-                        CurrentSelectedChannel = OutputEnum.Output_None;
+                        dev.Recover();
+                        if (measuring)
+                        {
+                            dev.RestoreOutState(OutputEnum.Output_None);
+                        }
+                    }
+                    catch (Exception ex2) { Debug.WriteLine(ex2.Message); }
+
+                    if (measuring)
+                    {
                         MeasurementEnded();
                     }
                 }
@@ -763,6 +803,9 @@ namespace HP663xxCtrl
                         Thread.Sleep(500); // time to set up
                         ReadProgramDetails();
                     }
+                    break;
+                case CommandEnum.OutputsOff:
+                    DoOutputsOff();
                     break;
                 case CommandEnum.ReadProgramDetails:
                     ReadProgramDetails();

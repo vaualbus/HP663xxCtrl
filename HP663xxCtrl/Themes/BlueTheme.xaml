@@ -5,8 +5,13 @@
     <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#FFE9F1FB"/>
     <SolidColorBrush x:Key="WindowForegroundBrush" Color="#FF0B2545"/>
 
-    <SolidColorBrush x:Key="GroupBoxBackgroundBrush" Color="#FFF3F8FE"/>
-    <SolidColorBrush x:Key="GroupBoxBorderBrush" Color="#FF2C5FA8"/>
+    <SolidColorBrush x:Key="CardBackgroundBrush" Color="#FFF3F8FE"/>
+    <SolidColorBrush x:Key="CardBorderBrush" Color="#FFC3D6EC"/>
+
+    <SolidColorBrush x:Key="AccentBrush" Color="#FF2C5FA8"/>
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="MutedBrush" Color="#FF48658A"/>
+    <SolidColorBrush x:Key="HoverBrush" Color="#FFDCE9F8"/>
 
     <SolidColorBrush x:Key="MenuBackgroundBrush" Color="#FFE9F1FB"/>
     <SolidColorBrush x:Key="StatusBarBackgroundBrush" Color="#FFE9F1FB"/>

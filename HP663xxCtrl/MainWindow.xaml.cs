@@ -1,15 +1,17 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Drawing;
+using Color = System.Drawing.Color;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Threading;
+using System.Windows.Interop;
+using System.Windows.Media;
+using Border = System.Windows.Controls.Border;
 using ZedGraph;
 
 namespace HP663xxCtrl {
@@ -21,27 +23,19 @@ namespace HP663xxCtrl {
         MainWindowVm VM;
 
         bool ZedgraphLoggingMode = false;
-        DateTime LogStartTime;
 
         AcquisitionData AcqDataRecord = null;
-        AcquisitionData LogDataRecord = null;
 
         DisplayState DisplayState = DisplayState.ON; // what the front panel display is now
 
-        private OutputEnum OldOutState;
-        private OutputEnum SelectedLogChannel;
-        private OutputEnum SelectedAcqChannel;
-        private bool RestoreStateRequired;
-        private InstrumentState LastState;
-
-        private string ElapsedTimeText = "";
-
-
+        // True while the controls are being set from the instrument, so that they do
+        // not send the same settings back.
+        private bool UpdatingControls;
+        private DateTime ConnectTime;
 
         public MainWindow() {
             InitializeComponent();
-            ZedGraphControl zgc = (ZedGraphControl)ZedGraphHost.Child;
-            float zgcSizeScale = 1.5f;
+            float zgcSizeScale = 1.2f;
             zgc.GraphPane.IsFontsScaled = false;
             zgc.GraphPane.IsPenWidthScaled = false;
 
@@ -53,14 +47,11 @@ namespace HP663xxCtrl {
             zgc.GraphPane.YAxis.Title.FontSpec.Size *= zgcSizeScale;
             zgc.GraphPane.YAxis.Scale.FontSpec.Size *= zgcSizeScale;
 
+            zgc.GraphPane.Legend.FontSpec.Size *= zgcSizeScale;
             zgc.GraphPane.Title.IsVisible = false;
             zgc.GraphPane.XAxis.Title.Text = "Time (s)";
 
             VM = (MainWindowVm)DataContext;
-            VM.Window = this;
-
-
-            // VM.InstWorker.AcquisitionTimerCallback += UiTimer_Tick;
 
             //
             // Add default intr address ( my home setup (: )
@@ -68,34 +59,8 @@ namespace HP663xxCtrl {
             AddressComboBox.Items.Add("ASRL19::INSTR");
             AddressComboBox.Items.Add("GPIB0::5::INSTR");
             AddressComboBox.Items.Add("GPIB0::10::INSTR");
+            AddressComboBox.Items.Add(SimulatedSupply.Address);
             AddressComboBox.SelectedIndex = 0;
-
-            AddressComboBox.IsEnabled = true;
-
-            // Disable all U Iitems by default.
-            OutCompMode.IsEnabled = false;
-            CurrentRangeComboBox.IsEnabled = false;
-            ACDCDetectorComboBox.IsEnabled = false;
-            MeasWindowTypeBox.IsEnabled = false;
-            DisconnectButton.IsEnabled = false;
-            ConnectionStatusBarItem.Content = "";
-            AcquireButton.IsEnabled = false;
-            ApplyProgramButton.IsEnabled = false;
-            StopAcquireButton.IsEnabled = false;
-            ClearProtectionButton.IsEnabled = false;
-            LogButton.IsEnabled = false;
-            EnableOutputCheckbox.IsEnabled = false;
-            Enable2OutputCheckbox.IsEnabled = false;
-            OCPCheckbox.IsEnabled = false;
-            OVPCheckbox.IsEnabled = false;
-            DisplayTextToSend.IsEnabled = false;
-            ClearDisplay_Btn.IsEnabled = false;
-            DisableDisplay_Btn.IsEnabled = false;
-            SendText_Btn.IsEnabled = false;
-            GetErrors.IsEnabled = false;
-
-            StopLoggingButton.IsEnabled = false;
-            SaveLogDataButton.IsEnabled = false;
 
             ApplyTheme(Properties.Settings.Default.Theme);
         }
@@ -145,6 +110,23 @@ namespace HP663xxCtrl {
             }
 
             ApplyGraphTheme();
+            ApplyTitleBarTheme();
+        }
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
+        // Dark title bar for the dark themes (Windows 10 2004 and later, others ignore it)
+        private void ApplyTitleBarTheme()
+        {
+            const int UseDarkTitleBar = 20;
+            var back = ((System.Windows.Media.SolidColorBrush)FindResource("WindowBackgroundBrush")).Color;
+            int dark = back.R + back.G + back.B < 3 * 128 ? 1 : 0;
+            try
+            {
+                DwmSetWindowAttribute(new WindowInteropHelper(this).EnsureHandle(), UseDarkTitleBar, ref dark, sizeof(int));
+            }
+            catch (DllNotFoundException) { }
         }
 
         private void ApplyGraphTheme()
@@ -153,6 +135,7 @@ namespace HP663xxCtrl {
             var foreColor = ToDrawingColor((System.Windows.Media.Color)FindResource("GraphForeColor"));
 
             var pane = zgc.GraphPane;
+            zgc.BackColor = backColor;
             pane.Fill = new Fill(backColor);
             pane.Chart.Fill = new Fill(backColor);
 
@@ -163,7 +146,19 @@ namespace HP663xxCtrl {
                 axis.Color = foreColor;
                 axis.Scale.FontSpec.FontColor = foreColor;
                 axis.Title.FontSpec.FontColor = foreColor;
+                axis.MajorTic.Color = foreColor;
+                axis.MinorTic.Color = foreColor;
+                axis.MajorGrid.IsVisible = true;
+                axis.MajorGrid.IsZeroLine = false;
+                axis.MajorGrid.DashOff = 0;
+                axis.MajorGrid.Color = Color.FromArgb(40, foreColor);
             }
+            pane.Border.IsVisible = false;
+            pane.Chart.Border.Color = Color.FromArgb(90, foreColor);
+            pane.Legend.Fill = new Fill(backColor);
+            pane.Legend.Border.IsVisible = false;
+            pane.Legend.FontSpec.FontColor = foreColor;
+            pane.Legend.FontSpec.Fill = new Fill(backColor);
 
             zgc.Invalidate();
         }
@@ -173,404 +168,201 @@ namespace HP663xxCtrl {
             return System.Drawing.Color.FromArgb(c.A, c.R, c.G, c.B);
         }
 
-        Color[] CurveColors = new[] {
-            Color.Black,
-            Color.Blue,
-            Color.Red,
-            Color.Green,
-            Color.Orange,
-            Color.Purple,
-            Color.Brown,
-            Color.DarkCyan,
-            Color.Magenta,
-            Color.Goldenrod,
-            Color.DarkRed,
+        private const float CurveWidth = 2;
 
-            // Custom colors for better distinction
-            Color.FromArgb(0, 128, 255),    // Bright Blue
-            Color.FromArgb(220, 20, 60),    // Crimson
-            Color.FromArgb(34, 139, 34),    // Forest Green
-            Color.FromArgb(255, 140, 0),    // Dark Orange
-            Color.FromArgb(75, 0, 130),     // Indigo
-            Color.FromArgb(0, 139, 139),    // Dark Cyan
-            Color.FromArgb(199, 21, 133),   // Medium Violet Red
-            Color.FromArgb(128, 128, 0),    // Olive
-            Color.FromArgb(70, 130, 180),   // Steel Blue
-            Color.FromArgb(139, 69, 19)     // Saddle Brown
+        // Readable on the dark and on the light themes
+        static readonly Color[] CurveColors = new[] {
+            Color.FromArgb(47, 128, 237),   // Blue
+            Color.FromArgb(224, 123, 0),    // Orange
+            Color.FromArgb(46, 160, 98),    // Green
+            Color.FromArgb(221, 68, 68),    // Red
+            Color.FromArgb(155, 109, 214),  // Purple
+            Color.FromArgb(20, 158, 176),   // Cyan
+            Color.FromArgb(214, 88, 160),   // Pink
+            Color.FromArgb(150, 130, 40),   // Olive
         };
-        private static string FormatElapsed(TimeSpan ts)
-        {
-            return ts.TotalHours >= 1
-                ? $"{(int)ts.TotalHours:00}:{ts.Minutes:00}:{ts.Seconds:00}.{ts.Milliseconds:000}"
-                : $"{ts.Minutes:00}:{ts.Seconds:00}.{ts.Milliseconds:000}";
-        }
 
-        private void UiTimer_Tick(object sender, TimeSpan elapsedTime )
-        {
-            ElapsedTimeText = FormatElapsed( elapsedTime );
-        }
+        private void ConnectButton_Click(object sender, RoutedEventArgs e) {
+            if (VM.InstWorker != null) {
+                // The second click of a double click on Connect
+                if ((DateTime.Now - ConnectTime).TotalSeconds < 1)
+                    return;
 
-        // Outputs that were on at the last refresh. Only the worker thread may ask
-        // the instrument, two threads asking at once get each other's answers.
-        private OutputEnum GetOutState()
-        {
-            OutputEnum result = OutputEnum.Output_None;
-            if (LastState.OutputEnabled1)
-                result |= OutputEnum.Output_1;
-            if (LastState.OutputEnabled2)
-                result |= OutputEnum.Output_2;
-            return result;
-        }
-
-        private void RestoreState()
-        {
-            if (OldOutState != OutputEnum.Output_None)
-            {
-                if ((OldOutState & OutputEnum.Output_1) != 0)
-                {
-                    EnableOutputCheckbox.IsChecked = true;
-                }
-
-                if ((OldOutState & OutputEnum.Output_2) != 0)
-                {
-                    Enable2OutputCheckbox.IsChecked = true;
-                }
-
-                OldOutState = OutputEnum.Output_None;
-            } 
-
-            //
-            // Restore the last check button item for CH1/CH2 selection
-            //
-            if (ControlTabs.SelectedItem.Equals(AcquisitionTabItem))
-            {
-                if (SelectedAcqChannel != OutputEnum.Output_None)
-                {
-                    if (SelectedAcqChannel == OutputEnum.Output_1)
-                    {
-                        AcqOutChannel1.IsChecked = true;
-                        AcqOutChannel2.IsChecked = false;
-                    }
-                    else
-                    {
-                        AcqOutChannel1.IsChecked = false;
-                        AcqOutChannel2.IsChecked = true;
-                    }
-
-                    SelectedAcqChannel = OutputEnum.Output_None;
-                }
-            }
-            else if (ControlTabs.SelectedItem.Equals(LoggingTabItem))
-            {
-                if (SelectedLogChannel != OutputEnum.Output_None)
-                {
-                    if (SelectedLogChannel == OutputEnum.Output_1)
-                    {
-                        LogOutChannel1.IsChecked = true;
-                        LogOutChannel2.IsChecked = false;
-                    }
-                    else
-                    {
-                        LogOutChannel1.IsChecked = false;
-                        LogOutChannel2.IsChecked = true;
-                    }
-
-                    SelectedLogChannel = OutputEnum.Output_None;
-                }
-            }
-        }
-
-        private void GoButton_Click(object sender, RoutedEventArgs e) {
-
-            if (VM.InstThread != null || VM.InstWorker != null)
+                ShowConnection("Disconnecting...", "WarnBrush");
+                ConnectButton.IsEnabled = false;
+                VM.InstWorker.RequestShutdown();
                 return;
-           
-            VM.InstWorker = new InstrumentWorker(AddressComboBox.Text);
-            VM.InstWorker.WorkerDone += delegate(object sender2, EventArgs args)
-            {
-                Dispatcher.BeginInvoke((Action)(() =>
-                {
-                    VM.InstThread = null;
-                    VM.InstWorker = null;
-                    ConnectButton.IsEnabled = true;
-                    DisconnectButton.IsEnabled = false;
-                }));
-            };
+            }
 
-            VM.InstWorker.NewState += delegate(object sender2, InstrumentState state)
-            {
-                Dispatcher.BeginInvoke((Action)(() =>
-                {
-                    UpdateStateLabels(sender2, state);
-                }));
-            };
+            ConnectTime = DateTime.Now;
+            InstrumentWorker worker = new InstrumentWorker(AddressComboBox.Text.Trim());
+            VM.InstWorker = worker;
 
-            VM.InstWorker.DataAcquired += delegate(object sender2, MeasArray measArray)
-            {
-                Dispatcher.BeginInvoke((Action)(() => { HandleDataAcquired(sender2, measArray); }));
-            };
+            // The worker raises these on its own thread
+            worker.WorkerDone += (s, args) => OnWindowThread(HandleWorkerDone);
+            worker.NewState += (s, state) => OnWindowThread(() => UpdateStateLabels(state));
+            worker.DataAcquired += (s, data) => OnWindowThread(() => HandleDataAcquired(data));
+            worker.ProgramDetailsReadback += (s, details) => OnWindowThread(() => HandleProgramDetailsReadback(details));
+            worker.LogerDatapointAcquired += (s, points) => OnWindowThread(() => HandleLogDatapoint(points));
+            worker.ErrorOccurred += (s, text) => OnWindowThread(() => HandleError(text));
+            worker.ErrorsRead += (s, text) => OnWindowThread(() => ErrorLog.Text = "Instrument errors: " + text);
+            worker.FirmwareProgress += (s, percent) => OnWindowThread(() => ActivityText.Text = $"Reading firmware {percent} %");
+            worker.StateChanged += (s, data) => OnWindowThread(() => HandleStateChanged(data));
 
-            VM.InstWorker.ProgramDetailsReadback += delegate(object sender2, ProgramDetails details)
-            {
-                Dispatcher.BeginInvoke((Action)(() => { HandleProgramDetailsReadback(sender2, details); }));
-            };
+            ErrorLog.Text = "";
+            ShowConnection("Connecting...", "WarnBrush");
+            ConnectButton.IsEnabled = false;
+            AddressComboBox.IsEnabled = false;
 
-            VM.InstWorker.LogerDatapointAcquired += delegate(object sender2, LoggerDatapoint[] points)
-            {
-                Dispatcher.BeginInvoke((Action)(() => { HandleLogDatapoint(sender2, points); }));
-            };
-
-            VM.InstWorker.ErrorOccurred += delegate (object sender2, string text)
-            {
-                Dispatcher.BeginInvoke((Action)(() =>
-                {
-                    ErrorLog.Text = text;
-                    if (DisconnectButton.IsEnabled)
-                    {
-                        RecallProgramButton.IsEnabled = true;
-                        ResetInstrumentButton.IsEnabled = true;
-                        ActivityStatusBarItem.Content = "ERROR";
-                    }
-                }));
-            };
-
-            VM.InstWorker.ErrorsRead += delegate (object sender2, string text)
-            {
-                Dispatcher.BeginInvoke((Action)(() => { ErrorLog.Text = text; }));
-            };
-
-            VM.InstWorker.FirmwareProgress += delegate (object sender2, int percent)
-            {
-                Dispatcher.BeginInvoke((Action)(() =>
-                {
-                    ActivityStatusBarItem.Content = percent < 100 ? $"READING FIRMWARE {percent} %" : "IDLE";
-                }));
-            };
-
-            VM.InstWorker.StateChanged += delegate (object sender2, InstrumentWorker.StateEventData eventData)
-            {
-                Dispatcher.BeginInvoke((Action)(() =>
-                {
-
-                    switch (eventData.State)
-                    {
-                        case InstrumentWorker.StateEnum.Connected:
-                        {
-                            ConnectButton.IsEnabled = false;
-                            DisconnectButton.IsEnabled = true;
-                            MeasWindowTypeBox.IsEnabled = true;
-
-                            ConnectionStatusBarItem.Content = "CONNECTED";
-                            ActivityStatusBarItem.Content = "IDLE";
-                            AcquireButton.IsEnabled = eventData.HasAcquisition;
-                            ApplyProgramButton.IsEnabled = true;
-                            StopAcquireButton.IsEnabled = false;
-                            ClearProtectionButton.IsEnabled = true;
-                            LogButton.IsEnabled = true;
-                            StopLoggingButton.IsEnabled = false;
-                            AddressComboBox.IsEnabled = false;
-
-
-                            OCPCheckbox.IsEnabled = true;
-                            OVPCheckbox.IsEnabled = true;
-                            EnableOutputCheckbox.IsEnabled = true;
-                            CurrentRangeComboBox.IsEnabled = true;
-                            ACDCDetectorComboBox.IsEnabled = true;
-
-                            DisplayTextToSend.IsEnabled = true;
-                            ClearDisplay_Btn.IsEnabled = true;
-                            DisableDisplay_Btn.IsEnabled = true;
-
-                            SendText_Btn.IsEnabled = true;
-                            GetErrors.IsEnabled = true;
-
-                            LogDVMRadioButton.IsEnabled = eventData.HasDVM;
-                            OutCompMode.IsEnabled = eventData.HasOutputCompensation;
-                            HighAlwaysItem.IsEnabled = eventData.HasHighAlwaysComp;
-
-                            VM.HasChannel2 = eventData.HasSeprateEnableChannels;
-
-                            SaveProgramButton.IsEnabled = true;
-                            RecallProgramButton.IsEnabled = true;
-                            InstrumentProgramsList.IsEnabled = true;
-
-                            ResetInstrumentButton.IsEnabled = true;
-
-                            currentColorIdx = 0;
-
-                            // Given the intrument type, populate the number of program present. 
-                            // This also runs after every measurement: only fill the list when it changes.
-                            if (InstrumentProgramsList.Items.Count != eventData.NumOfPresetPrograms)
-                            {
-                                InstrumentProgramsList.Items.Clear();
-                                for ( int idx = 0; idx < eventData.NumOfPresetPrograms; ++idx )
-                                {
-                                    var elemStr = (idx + 1).ToString();
-                                    InstrumentProgramsList.Items.Add(elemStr);
-                                }
-                                InstrumentProgramsList.SelectedIndex = 0;
-                            }
-
-                            if (RestoreStateRequired)
-                            {
-                                //
-                                // We are entering here form a stop button click,
-                                // we do not need to change the enable/disable state of buttons
-                                // but we just need to update their value accordingly.
-                                // NOTE: This can be removed if we not call connect in this situation.
-                                //
-                                RestoreState();
-
-                                RestoreStateRequired = false;
-                            }
-                            else
-                            {
-                                LogOutChannel1.IsChecked = true;
-                                AcqOutChannel1.IsChecked = true;
-
-                                if (eventData.HasTwoMeasureChannels)
-                                {
-                                    LogOutChannel2.IsEnabled = true;
-                                    AcqOutChannel2.IsEnabled = true;
-                                }
-
-                                if (eventData.HasSeprateEnableChannels)
-                                {
-                                    Enable2OutputCheckbox.IsEnabled = true;
-                                }
-                            }
-
-                            // Enable saving, if measurement data is non-null
-                            if (AcqDataRecord != null && AcqDataRecord.DataSeries.Count != 0)
-                                SaveAcquireButton.IsEnabled = true;
-                            if (LogDataRecord != null && LogDataRecord.DataSeries.Count != 0)
-                                SaveLogDataButton.IsEnabled = true;
-                        } break;
-
-                        case InstrumentWorker.StateEnum.ConnectionFailed:
-                            //
-                            // Connection to instruments has failed, error out and
-                            // wait for a new connection.
-                            //
-                            // Cannot connect to instruments.
-                            MessageBox.Show($"Cannot connect to instruments: {AddressComboBox.Text}!");
-
-                            AcquireButton.IsEnabled = false;
-                            ApplyProgramButton.IsEnabled = false;
-                            StopAcquireButton.IsEnabled = false;
-                            ClearProtectionButton.IsEnabled = false;
-                            LogButton.IsEnabled = false;
-                            SaveLogDataButton.IsEnabled = false;
-                            ModelStatusBarItem.Content = "-----";
-                            AddressComboBox.IsEnabled = true;
-                            ConnectButton.IsEnabled = true;
-                            DisconnectButton.IsEnabled = false;
-                            OutCompMode.IsEnabled = false;
-
-                            ConnectionStatusBarItem.Content = "CONNECTION FAILED";
-                            ActivityStatusBarItem.Content = "IDLE";
-                            break;
-                        case InstrumentWorker.StateEnum.Disconnected:
-                            ConnectionStatusBarItem.Content = "DISCONNECTED";
-                            ActivityStatusBarItem.Content = "IDLE";
-                            AcquireButton.IsEnabled = false;
-                            ApplyProgramButton.IsEnabled = false;
-                            StopAcquireButton.IsEnabled = false;
-                            ClearProtectionButton.IsEnabled = false;
-                            LogButton.IsEnabled = false;
-                            SaveLogDataButton.IsEnabled = false;
-                            ModelStatusBarItem.Content = "-----";
-                            AddressComboBox.IsEnabled = true;
-                            OutCompMode.IsEnabled = false;
-                            SaveProgramButton.IsEnabled = false;
-                            RecallProgramButton.IsEnabled = false;
-                            InstrumentProgramsList.IsEnabled = false;
-                            ResetInstrumentButton.IsEnabled = false;
-                            break;
-
-                        case InstrumentWorker.StateEnum.Measuring:
-                            ActivityStatusBarItem.Content = "MEASURING..."; break;
-                    }
-                }));
-            };
-
-            ConnectionStatusBarItem.Content = "CONNECTING";
-            ActivityStatusBarItem.Content = "IDLE";
-
-            VM.InstThread = new Thread(VM.InstWorker.ThreadMain);
+            VM.InstThread = new Thread(worker.ThreadMain);
             VM.InstThread.IsBackground = true;
-
             VM.InstThread.Name = "Instrument Worker";
             VM.InstThread.Start();
         }
 
-        private void DisconnectButton_Click(object sender, RoutedEventArgs e) {
-            ConnectionStatusBarItem.Content = "DISCONNECTING";
-            VM.InstWorker.RequestShutdown();
+        private void OnWindowThread(Action action) {
+            Dispatcher.BeginInvoke(action);
         }
 
-        private OutputEnum GetSelectedChannel()
-        {
-            // Decide which tab is clicked
-            var result = OutputEnum.Output_None;
-            if (ControlTabs.SelectedItem.Equals(AcquisitionTabItem))
-            {
-                result = AcqOutChannel1.IsChecked.Value ? OutputEnum.Output_1 : OutputEnum.Output_2;
-            }
-            else if (ControlTabs.SelectedItem.Equals(LoggingTabItem))
-            {
-                result = LogOutChannel1.IsChecked.Value ? OutputEnum.Output_1 : OutputEnum.Output_2;
-            }
-
-            Debug.WriteLine(result);
-
-            return result;
+        private void ShowConnection(string text, string brush) {
+            ConnectionStatusText.Text = text;
+            ConnectionDot.Fill = (Brush)FindResource(brush);
         }
 
-        private void UpdateStateLabels(object sender, InstrumentState state)
-        {
-            LastState = state;
-            NumberFormatInfo nfi = (NumberFormatInfo)CultureInfo.CurrentCulture.NumberFormat.Clone();
-            nfi.NumberNegativePattern = 1;
-            Ch1VLabel.Text = state.V.ToString("N3", nfi).PadLeft(7) + " V";
+        private void HandleWorkerDone() {
+            VM.InstThread = null;
+            VM.InstWorker = null;
+            ConnectButton.Content = "Connect";
+            ConnectButton.IsEnabled = true;
+            AddressComboBox.IsEnabled = true;
+        }
 
+        private void HandleError(string text) {
+            ErrorLog.Text = DateTime.Now.ToString("HH:mm:ss") + "  " + text;
+            VM.IsWorking = false;
+            ActivityText.Text = "Error";
+        }
+
+        private void HandleStateChanged(InstrumentWorker.StateEventData data) {
+            switch (data.State) {
+                case InstrumentWorker.StateEnum.Connected:
+                    // Also raised at the end of every measurement
+                    ShowConnection("Connected", "GoodBrush");
+                    // Do not leave the keyboard on a button that now says Disconnect
+                    if (ConnectButton.IsKeyboardFocused || !VM.IsConnected)
+                        Focus();
+                    ConnectButton.Content = "Disconnect";
+                    ConnectButton.IsEnabled = true;
+                    ActivityText.Text = "Idle";
+
+                    VM.HasChannel2 = data.HasSeprateEnableChannels;
+                    VM.HasDVM = data.HasDVM;
+                    VM.HasAcquisition = data.HasAcquisition;
+                    VM.HasOutputComp = data.HasOutputCompensation;
+                    VM.HasHighAlwaysComp = data.HasHighAlwaysComp;
+                    VM.HasTwoMeasureChannels = data.HasTwoMeasureChannels;
+                    if (!data.HasTwoMeasureChannels) {
+                        AcqOutChannel1.IsChecked = true;
+                        LogOutChannel1.IsChecked = true;
+                    }
+                    if (!data.HasDVM && LogDVMRadioButton.IsChecked.Value)
+                        LogCurrentRadioButton.IsChecked = true;
+
+                    if (InstrumentProgramsList.Items.Count != data.NumOfPresetPrograms) {
+                        InstrumentProgramsList.Items.Clear();
+                        for (int i = 0; i < data.NumOfPresetPrograms; i++)
+                            InstrumentProgramsList.Items.Add((i + 1).ToString());
+                        InstrumentProgramsList.SelectedIndex = 0;
+                    }
+
+                    VM.IsAcquiring = false;
+                    VM.IsLogging = false;
+                    VM.IsConnected = true;
+                    UpdateSaveButtons();
+                    break;
+
+                case InstrumentWorker.StateEnum.Measuring:
+                    ActivityText.Text = VM.IsLogging ? "Logging..." : "Measuring...";
+                    break;
+
+                case InstrumentWorker.StateEnum.ConnectionFailed:
+                    ShowNotConnected("Connection failed", "BadBrush");
+                    break;
+
+                case InstrumentWorker.StateEnum.Disconnected:
+                    // Comes after ConnectionFailed too: leave that on screen
+                    if (VM.IsConnected)
+                        ShowNotConnected("Disconnected", "OffBrush");
+                    break;
+            }
+        }
+
+        private void ShowNotConnected(string text, string brush) {
+            ShowConnection(text, brush);
+            VM.IsConnected = false;
+            VM.IsAcquiring = false;
+            VM.IsLogging = false;
+            VM.IsWorking = false;
+            ModelText.Text = "";
+            ActivityText.Text = "Idle";
+            UpdateSaveButtons();
+
+            // An old reading must not look like a present one
+            Ch1VLabel.Text = Ch2VLabel.Text = DVMVLabel.Text = "-.---";
+            Ch1ILabel.Text = Ch2ILabel.Text = "-.----";
+            ShowBadge(Ch1Badge, Ch1StatusLabel, "--", false, false);
+            ShowBadge(Ch2Badge, Ch2StatusLabel, "--", false, false);
+        }
+
+        // Data can be saved when there is some, connected or not
+        private void UpdateSaveButtons() {
+            SaveAcquireButton.IsEnabled = !VM.IsAcquiring && AcqDataRecord != null && AcqDataRecord.DataSeries.Count != 0;
+            SaveLogDataButton.IsEnabled = !VM.IsLogging && ZedgraphLoggingMode && zgc.GraphPane.CurveList.Any(x => x.Points.Count > 0);
+        }
+
+        private OutputEnum GetSelectedChannel() {
+            bool second = ControlTabs.SelectedItem == LoggingTabItem ? LogOutChannel2.IsChecked.Value : AcqOutChannel2.IsChecked.Value;
+            return second ? OutputEnum.Output_2 : OutputEnum.Output_1;
+        }
+
+        private void UpdateStateLabels(InstrumentState state)
+        {
+            Ch1VLabel.Text = state.V.ToString("F3");
             if (state.IRange > 1.1)
             {
-                Ch1ILabel.Text = state.I.ToString("N4", nfi).PadLeft(7) + "  A";
+                Ch1ILabel.Text = state.I.ToString("F4");
+                Ch1IUnit.Text = "A";
             }
             else
             {
-                Ch1ILabel.Text = (state.I * 1000).ToString("N3", nfi).PadLeft(6) + " mA";
+                Ch1ILabel.Text = (state.I * 1000).ToString("F3");
+                Ch1IUnit.Text = "mA";
             }
+            ShowBadge(Ch1Badge, Ch1StatusLabel, MainWindowVm.StatusText1(state), state.OutputEnabled1, MainWindowVm.IsTripped1(state));
 
-            Ch1StatusLabel.Text = MainWindowVm.StatusText1(state);
-            SetTripColor(Ch1StatusLabel, MainWindowVm.IsTripped1(state));
             if (!double.IsNaN(state.V2))
             {
-                Ch2VLabel.Text = state.V2.ToString("N3", nfi).PadLeft(7) + " V";
-                Ch2ILabel.Text = state.I2.ToString("N4", nfi).PadLeft(6) + "  A"; // Always in amps
+                Ch2VLabel.Text = state.V2.ToString("F3");
+                Ch2ILabel.Text = state.I2.ToString("F4"); // Always in amps
             }
-            else
-            {
-                Ch2VLabel.Text = "--.---" + " -";
-                Ch2ILabel.Text = "--.----" + "  -";
-            }
-            Ch2StatusLabel.Text = MainWindowVm.StatusText2(state);
-            SetTripColor(Ch2StatusLabel, state.Flags.OCP2 || state.Flags.OVP2);
-            DVMVLabel.Text = state.DVM.ToString("N3", nfi);
+            ShowBadge(Ch2Badge, Ch2StatusLabel, MainWindowVm.StatusText2(state), state.OutputEnabled2, MainWindowVm.IsTripped2(state));
+
+            DVMVLabel.Text = state.DVM.ToString("F3");
         }
 
-        private static void SetTripColor(TextBlock label, bool tripped)
+        // Grey: off. Green: regulating the voltage. Orange: current limit or not regulated. Red: tripped.
+        private void ShowBadge(Border badge, TextBlock label, string text, bool on, bool tripped)
         {
-            if (tripped)
-                label.Foreground = System.Windows.Media.Brushes.Red;
-            else
-                label.ClearValue(TextBlock.ForegroundProperty);
+            string brush = "OffBrush";
+            if (tripped) brush = "BadBrush";
+            else if (on) brush = text.Contains("CC") || text.Contains("UNREG") ? "WarnBrush" : "GoodBrush";
+            badge.Background = (Brush)FindResource(brush);
+            label.Text = text;
         }
 
         int currentColorIdx = 0;
 
-        private void HandleDataAcquired(object sender, MeasArray result) {
+        private void HandleDataAcquired(MeasArray result) {
             // Add data to the data record, and overwrite the sampling period (it should be the same
             // for all datapoints)
             AcqDataRecord.SamplingPeriod = result.TimeInterval;
@@ -579,15 +371,12 @@ namespace HP663xxCtrl {
                 AcqDataRecord.DataSeries.AddRange(result.Data);
             }
 
-            ZedGraphControl zgc = (ZedGraphControl)ZedGraphHost.Child;
-            zgc.GraphPane.XAxis.Title.Text = "Time";
-
             var curveColor = CurveColors[currentColorIdx++ % (CurveColors.Length)];
 
             double[] xlist = Enumerable.Range(AcqDataRecord.AcqDetails.SampleOffset, result.Data[0].Length).Select(x => (double)((x) * result.TimeInterval)).ToArray();
             for (int i = 0; i < result.Data.Length; i++) {
                 zgc.GraphPane.AddCurve("Acq" + (zgc.GraphPane.CurveList.Count).ToString(),
-                    xlist, result.Data[i], curveColor, SymbolType.None);
+                    xlist, result.Data[i], curveColor, SymbolType.None).Line.Width = CurveWidth;
             }
             zgc.AxisChange();
             zgc.Invalidate();
@@ -597,7 +386,8 @@ namespace HP663xxCtrl {
             this.Close();
         }
 
-        void HandleProgramDetailsReadback(object sender, ProgramDetails details) {
+        void HandleProgramDetailsReadback(ProgramDetails details) {
+            UpdatingControls = true;
             OCPCheckbox.IsChecked = details.OCP;
             VM.V1 = details.V1;
             VM.I1 = details.I1;
@@ -612,15 +402,15 @@ namespace HP663xxCtrl {
 
             EnableOutputCheckbox.IsChecked = details.Enabled1;
 
-            if (Enable2OutputCheckbox.IsEnabled)
-            {
-                Enable2OutputCheckbox.IsChecked = details.Enabled2;
-            }
+            Enable2OutputCheckbox.IsChecked = details.HasOutput2 && details.Enabled2;
 
             OVPCheckbox.IsChecked = details.OVP;
-            VM.OVPLevel = details.OVPVal;
+            // Without OVP the level is not a number: keep the one in the box
+            if (!double.IsNaN(details.OVPVal))
+                VM.OVPLevel = details.OVPVal;
             var IDSplit = details.ID.Split(new char[] {','});
-            ModelStatusBarItem.Content = IDSplit[1] + $" ({details.swVersion})" + " (" + IDSplit[2].ToUpper() + ")";
+            ModelText.Text = IDSplit[1].Trim();
+            ModelText.ToolTip = "Firmware " + details.swVersion + ", serial number " + IDSplit[2].Trim();
 
             // Limits for programming
             CH1VTextBox.MaxValue = details.MaxV1;
@@ -635,26 +425,29 @@ namespace HP663xxCtrl {
                      CurrentRangeComboBox.SelectedIndex = i;
             }
 
-            RecallProgramButton.IsEnabled = true;
-            ResetInstrumentButton.IsEnabled = true;
-            ActivityStatusBarItem.Content = "IDLE";
-
             switch (details.Detector) {
                 case CurrentDetectorEnum.DC: ACDCDetectorComboBox.SelectedIndex = 0; break;
                 case CurrentDetectorEnum.ACDC: ACDCDetectorComboBox.SelectedIndex = 1; break;
             }
+
+            UpdatingControls = false;
+            VM.IsWorking = false;
+            if (!VM.IsAcquiring && !VM.IsLogging)
+                ActivityText.Text = "Idle";
         }
 
-        private void ComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) {
+        private void CurrentRange_SelectionChanged(object sender, SelectionChangedEventArgs e) {
 
-            if (VM.InstWorker != null && e.AddedItems.Count > 0) {
+            if (!UpdatingControls && VM != null && VM.InstWorker != null && e.AddedItems.Count > 0) {
                 Current item = (Current)e.AddedItems[0];
                 VM.InstWorker.RequestIRange(item.I);
             }
 
         }
 
-        void HandleLogDatapoint(object sender, LoggerDatapoint[] points) {
+        void HandleLogDatapoint(LoggerDatapoint[] points) {
+            if (!ZedgraphLoggingMode)
+                return; // late points of a log that has already been replaced
 
             // Add every point in the batch to the curves first, then redraw the
             // graph a single time. Redrawing per-point causes visible UI lag when
@@ -685,68 +478,42 @@ namespace HP663xxCtrl {
         }
 
         private void LogButton_Click(object sender, RoutedEventArgs e) {
-
-            var selectedChannel = GetSelectedChannel();
-            if (VM.InstWorker != null) {
-                LogStartTime = DateTime.Now;
-                VM.InstWorker.StopAcquireRequested = false;
-                AcquireButton.IsEnabled = false;
-                ApplyProgramButton.IsEnabled = false;
-                ClearProtectionButton.IsEnabled = false;
-
-                LogButton.IsEnabled = false;
-                StopLoggingButton.IsEnabled = true;
-                SaveLogDataButton.IsEnabled = false;
-
-                zgc.GraphPane.CurveList.Clear();
-                zgc.GraphPane.AddCurve("Min", new double[0], new double[0], System.Drawing.Color.Blue);
-                zgc.GraphPane.AddCurve("Mean", new double[0], new double[0], System.Drawing.Color.Black);
-                zgc.GraphPane.AddCurve("Max", new double[0], new double[0], System.Drawing.Color.Red);
-                zgc.GraphPane.AddCurve("RMS", new double[0], new double[0], System.Drawing.Color.Red);
-                zgc.GraphPane.AddCurve("Low", new double[0], new double[0], System.Drawing.Color.Green);
-                zgc.GraphPane.AddCurve("High", new double[0], new double[0], System.Drawing.Color.DarkViolet);
-
-                zgc.GraphPane.CurveList[0].IsVisible = LoggerMinCheckBox.IsChecked.Value;
-                zgc.GraphPane.CurveList[1].IsVisible = LoggerMeanCheckBox.IsChecked.Value;
-                zgc.GraphPane.CurveList[2].IsVisible = LoggerMaxCheckBox.IsChecked.Value;
-                zgc.GraphPane.CurveList[3].IsVisible = LoggerRMSCheckBox.IsChecked.Value;
-                zgc.GraphPane.CurveList[4].IsVisible = LoggerLowCheckBox.IsChecked.Value;
-                zgc.GraphPane.CurveList[5].IsVisible = LoggerHighCheckBox.IsChecked.Value;
-                ZedgraphLoggingMode = true;
-
-                SenseModeEnum mode;
-                if (LogVoltageRadioButton.IsChecked.Value) {
-                    mode = SenseModeEnum.VOLTAGE;
-                    zgc.GraphPane.YAxis.Title.Text = "Voltage (V)";
-                } else if (LogCurrentRadioButton.IsChecked.Value) {
-                    mode = SenseModeEnum.CURRENT;
-                    zgc.GraphPane.YAxis.Title.Text = "Current (A)";
-                } else {
-                    mode = SenseModeEnum.DVM;
-                    zgc.GraphPane.YAxis.Title.Text = "Voltage (V)";
-                }
-
-                double interval = 0;
-                if (false == double.TryParse(LogInterval.Text, out interval))
-                {
-                    // Value is invalid, get default value
-                    interval = 0;
-                }
-
-                OldOutState = GetOutState();
-                SelectedLogChannel = selectedChannel;
-
-                VM.InstWorker.RequestLog(GetSelectedChannel(), mode, interval);
+            if (VM.InstWorker == null)
+                return;
+            if (GetTreeErrors(LoggingTabItem).Count > 0) {
+                MessageBox.Show(this, "The logging interval is not valid.", "Logging");
+                return;
             }
+
+            // Same order as HandleLogDatapoint and SaveLogDataButton_Click
+            zgc.GraphPane.CurveList.Clear();
+            string[] names = { "Min", "Mean", "Max", "RMS", "Low", "High" };
+            for (int i = 0; i < names.Length; i++)
+                zgc.GraphPane.AddCurve(names[i], new double[0], new double[0], CurveColors[i], SymbolType.None).Line.Width = CurveWidth;
+            ZedgraphLoggingMode = true;
+            ShowLogCurves();
+
+            SenseModeEnum mode;
+            if (LogVoltageRadioButton.IsChecked.Value)
+                mode = SenseModeEnum.VOLTAGE;
+            else if (LogCurrentRadioButton.IsChecked.Value)
+                mode = SenseModeEnum.CURRENT;
+            else
+                mode = SenseModeEnum.DVM;
+            zgc.GraphPane.YAxis.Title.Text = mode == SenseModeEnum.CURRENT ? "Current (A)" : "Voltage (V)";
+            zgc.Invalidate();
+
+            VM.IsLogging = true;
+            UpdateSaveButtons();
+            VM.InstWorker.StopAcquireRequested = false;
+            VM.InstWorker.RequestLog(GetSelectedChannel(), mode, VM.LogInterval);
         }
 
+        // The Connected state that follows enables Start again
         private void StopLoggingButton_Click(object sender, RoutedEventArgs e) {
-            StopLoggingButton.IsEnabled = false;
-            RestoreStateRequired = true;
-            VM.InstWorker.CurrentSelectedChannel = GetSelectedChannel();
-            VM.InstWorker.StopAcquireRequested = true;
-            SaveLogDataButton.IsEnabled = true;
-            currentColorIdx = 0;
+            if (VM.InstWorker != null)
+                VM.InstWorker.StopAcquireRequested = true;
+            ActivityText.Text = "Stopping...";
         }
 
         private MeasWindowType GetMeasWindowType(string itemSter)
@@ -769,25 +536,18 @@ namespace HP663xxCtrl {
         }
 
         private void AcquireButton_Click(object sender, RoutedEventArgs e) {
-
-            var selectedChannel = GetSelectedChannel();
             if (VM.InstWorker != null) {
                 var errors = GetTreeErrors(AcquisitionTabItem);
 
                 if (errors.Count > 0) {
-                    MessageBox.Show("Invalid Acquisition/trigger settings.");
+                    MessageBox.Show(this, "Invalid acquisition or trigger settings.", "Waveform");
                     return;
                 }
 
                 zgc.GraphPane.CurveList.Clear();
+                currentColorIdx = 0;
                 ZedgraphLoggingMode = false;
-                AcquireButton.IsEnabled = false;
-                ApplyProgramButton.IsEnabled = false;
-                ClearProtectionButton.IsEnabled = false;
-                StopAcquireButton.IsEnabled = true;
-                LogButton.IsEnabled = false;
                 VM.InstWorker.StopAcquireRequested = false;
-                SaveAcquireButton.IsEnabled = false;
 
                 InstrumentWorker.AcquireDetails details = new InstrumentWorker.AcquireDetails();
                 details.NumPoints = VM.AcqNumPoints;
@@ -800,12 +560,9 @@ namespace HP663xxCtrl {
                 if (AcqVoltageRadioButton.IsChecked.Value) {
                     details.SenseMode = SenseModeEnum.VOLTAGE;
                     zgc.GraphPane.YAxis.Title.Text = "Voltage (V)";
-                } else if (AcqCurrentRadioButton.IsChecked.Value) {
+                } else {
                     details.SenseMode = SenseModeEnum.CURRENT;
                     zgc.GraphPane.YAxis.Title.Text = "Current (A)";
-                } else {
-                    details.SenseMode = SenseModeEnum.DVM;
-                    zgc.GraphPane.YAxis.Title.Text = "Voltage (V)";
                 }
 
                 details.SegmentCount = VM.AcqSegments;
@@ -822,18 +579,21 @@ namespace HP663xxCtrl {
 
                 details.SelectedChannel = GetSelectedChannel();
 
+                VM.IsAcquiring = true;
                 AcqDataRecord = VM.InstWorker.RequestAcquire(details);
-                
-                SelectedAcqChannel = selectedChannel;
-                OldOutState = GetOutState();
+                UpdateSaveButtons();
             }
         }
 
         private void StopAcquireButton_Click(object sender, RoutedEventArgs e) {
-            StopAcquireButton.IsEnabled = false;
-            RestoreStateRequired = true;
-            VM.InstWorker.CurrentSelectedChannel = GetSelectedChannel();
-            VM.InstWorker.StopAcquireRequested = true;
+            if (VM.InstWorker != null)
+                VM.InstWorker.StopAcquireRequested = true;
+            ActivityText.Text = "Stopping...";
+        }
+
+        private void OutputsOffButton_Click(object sender, RoutedEventArgs e) {
+            if (VM.InstWorker != null)
+                VM.InstWorker.RequestOutputsOff();
         }
 
         private void SaveLogDataButton_Click(object sender, RoutedEventArgs e)
@@ -890,9 +650,7 @@ namespace HP663xxCtrl {
                 }
             } catch (IOException ioex) {
                 
-                MessageBox.Show(this, "IO Exception during write",
-                    "IO Exception happened during write (Abort, retry, fail?):\n\n" +
-                    ioex.Message);
+                MessageBox.Show(this, "The file could not be written:\n\n" + ioex.Message, "Save");
             }
         }
 
@@ -915,7 +673,7 @@ namespace HP663xxCtrl {
                     // Program Details
                     sw.WriteLine("OutputEnabled1" + sep + AcqDataRecord.ProgramDetails.Enabled1.ToString());
 
-                    if (Enable2OutputCheckbox.IsEnabled)
+                    if (AcqDataRecord.ProgramDetails.HasOutput2)
                     {
                         sw.WriteLine("OutputEnabled2" + sep + AcqDataRecord.ProgramDetails.Enabled2.ToString());
                     }
@@ -956,16 +714,15 @@ namespace HP663xxCtrl {
                     }
                 }
             } catch (IOException ioex) {
-                MessageBox.Show(this, "IO Exception during write",
-                    "IO Exception happened during write (Abort, retry, fail?):\n\n" +
-                    ioex.Message);
+                MessageBox.Show(this, "The file could not be written:\n\n" + ioex.Message, "Save");
             }
         }
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e) {
             if (VM.InstWorker != null) {
                 VM.InstWorker.RequestShutdown();
-                // Hack... probably some better way to do this
-                System.Threading.Thread.Sleep(500);
+                // Give it time to close the connection
+                if (VM.InstThread != null)
+                    VM.InstThread.Join(3000);
             }
         }
 
@@ -1002,21 +759,27 @@ namespace HP663xxCtrl {
         }
 
         private void ClearProtectionButton_Click(object sender, RoutedEventArgs e) {
-            VM.InstWorker.RequestClearProtection();
+            if (VM.InstWorker != null)
+                VM.InstWorker.RequestClearProtection();
         }
 
-        private void LoggerCurveCheckBox_Checked(object sender, RoutedEventArgs e) {
-            if (ZedgraphLoggingMode && zgc.GraphPane.CurveList.Count == 6) {
-                zgc.GraphPane.CurveList[0].IsVisible = LoggerMinCheckBox.IsChecked.Value;
-                zgc.GraphPane.CurveList[1].IsVisible = LoggerMeanCheckBox.IsChecked.Value;
-                zgc.GraphPane.CurveList[2].IsVisible = LoggerMaxCheckBox.IsChecked.Value;
-                zgc.GraphPane.CurveList[3].IsVisible = LoggerRMSCheckBox.IsChecked.Value;
-                zgc.GraphPane.CurveList[4].IsVisible = LoggerLowCheckBox.IsChecked.Value;
-                zgc.GraphPane.CurveList[5].IsVisible = LoggerHighCheckBox.IsChecked.Value;
-                zgc.Invalidate();
+        private void LoggerCurveCheckBox_Click(object sender, RoutedEventArgs e) {
+            ShowLogCurves();
+        }
+
+        private void ShowLogCurves() {
+            if (!ZedgraphLoggingMode)
+                return;
+            CheckBox[] boxes = { LoggerMinCheckBox, LoggerMeanCheckBox, LoggerMaxCheckBox,
+                                 LoggerRMSCheckBox, LoggerLowCheckBox, LoggerHighCheckBox };
+            for (int i = 0; i < boxes.Length; i++) {
+                zgc.GraphPane.CurveList[i].IsVisible = boxes[i].IsChecked.Value;
+                zgc.GraphPane.CurveList[i].Label.IsVisible = boxes[i].IsChecked.Value;
             }
-
+            zgc.AxisChange();
+            zgc.Invalidate();
         }
+
         // From http://stackoverflow.com/questions/127477/detecting-wpf-validation-errors
         private List<ValidationError> GetTreeErrors(DependencyObject obj, bool childrenOnly=false) {
             // The dependency object is valid if it has no errors and all
@@ -1031,7 +794,7 @@ namespace HP663xxCtrl {
         }
 
         private void ACDCDetectorComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) {
-            if (VM != null && VM.InstWorker != null) {
+            if (!UpdatingControls && VM != null && VM.InstWorker != null) {
                 switch ((string)((ComboBoxItem)e.AddedItems[0]).Tag) {
                     case "DC": VM.InstWorker.RequestACDCDetector(CurrentDetectorEnum.DC); break;
                     case "ACDC": VM.InstWorker.RequestACDCDetector(CurrentDetectorEnum.ACDC); break;
@@ -1088,15 +851,13 @@ namespace HP663xxCtrl {
                 if (DisplayState == DisplayState.ON)
                 {
                     DisplayState = DisplayState.OFF;
-                    DisableDisplay_Btn.Content = "On";
+                    DisableDisplay_Btn.Content = "Turn on";
                 }
                 else
                 {
                     DisplayState = DisplayState.ON;
-                    DisableDisplay_Btn.Content = "Off";
+                    DisableDisplay_Btn.Content = "Turn off";
                 }
-
-                UpdateLayout();
 
                 VM.InstWorker.SetDisplayState(DisplayState);
             }
@@ -1120,9 +881,9 @@ namespace HP663xxCtrl {
 
                 VM.InstWorker.ExecuteProgramOp(ProgramOpType.Program_Op_Recall, programID);
 
-                // Both go back when the settings have been read again.
-                RecallProgramButton.IsEnabled = false;
-                ActivityStatusBarItem.Content = "RECALLING PROGRAM...";
+                // Ends when the settings have been read again
+                VM.IsWorking = true;
+                ActivityText.Text = "Recalling...";
             }
         }
 
@@ -1137,13 +898,14 @@ namespace HP663xxCtrl {
             }
         }
 
-        private void ResetIntruementButton_Click(object sender, RoutedEventArgs e)
+        private void ResetInstrumentButton_Click(object sender, RoutedEventArgs e)
         {
+            if (VM.InstWorker == null)
+                return;
+            // Ends when the settings have been read again
+            VM.IsWorking = true;
+            ActivityText.Text = "Resetting...";
             VM.InstWorker.ExecuteResetInstrument();
-
-            // Both go back when the settings have been read again.
-            ResetInstrumentButton.IsEnabled = false;
-            ActivityStatusBarItem.Content = "RESETTING INSTRUMENT...";
         }
     }
 }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -140,7 +140,10 @@ namespace HP663xxCtrl.Tests
             Console.WriteLine("Status text");
             var state = new InstrumentState();
             state.OVP = true;
-            Check(!MainWindowVm.StatusText1(state).Contains("TRIPPED"), "OVP enabled is not a trip");
+            Check(MainWindowVm.StatusText1(state) == "OFF", "OVP enabled is not a trip");
+            state.OutputEnabled1 = true;
+            state.Flags.CV = true;
+            Check(MainWindowVm.StatusText1(state) == "ON  CV", "constant voltage shown");
             state.Flags.OVP = true;
             Check(MainWindowVm.StatusText1(state).Contains("TRIPPED: OVP"), "OVP trip shown");
             state.Flags.OCP2 = true;
@@ -265,6 +268,57 @@ namespace HP663xxCtrl.Tests
             w.Stop();
         }
 
+        static void TestOutputsOff()
+        {
+            Console.WriteLine("Outputs off while logging");
+            TestWorker w = new TestWorker(A66319D_NoDLog).Start();
+            int batches = 0;
+            w.LogerDatapointAcquired += (s, e) => batches++;
+            w.RequestLog(OutputEnum.Output_1, SenseModeEnum.CURRENT, 0);
+            Wait(() => batches > 1, "log running");
+            w.RequestOutputsOff();
+            WaitFor(w, "OUTPUT2 OFF", "output 2 off");
+            Check(Find(w.Fake.Commands(), "OUTPUT1 OFF") >= 0, "output 1 off");
+            batches = 0;
+            w.RequestLog(OutputEnum.Output_1, SenseModeEnum.CURRENT, 0);
+            Wait(() => batches > 1, "logging works again");
+            w.Stop();
+        }
+
+        static void TestSimulator()
+        {
+            Console.WriteLine("Simulated 66319D");
+            var w = new InstrumentWorker(SimulatedSupply.Address);
+            InstrumentState state = new InstrumentState();
+            double[] data = null;
+            int logged = 0;
+            var errors = new List<string>();
+            w.NewState += (s, e) => state = e;
+            w.DataAcquired += (s, e) => data = e.Data[0];
+            w.LogerDatapointAcquired += (s, e) => logged += e.Length;
+            w.ErrorOccurred += (s, e) => errors.Add(e);
+            var thread = new Thread(w.ThreadMain);
+            thread.Start();
+            var vm = new MainWindowVm();
+            vm.HasChannel2 = true;
+            vm.V1 = 4;
+            vm.I1 = 1;
+            vm.V2 = 3;
+            vm.I2 = 0.1;
+            w.RequestProgram(vm.BuildProgram(true, true, false, false));
+            Wait(() => Math.Abs(state.V - 4) < 0.05 && Math.Abs(state.V2 - 3) < 0.05, "voltages follow the settings");
+            Check(MainWindowVm.StatusText1(state) == "ON  CV", "output 1 in constant voltage");
+            w.RequestAcquire(Acquisition(TriggerSlopeEnum.Positive));
+            Wait(() => data != null && data.Length == 4, "waveform");
+            w.RequestLog(OutputEnum.Output_1, SenseModeEnum.CURRENT, 0);
+            Wait(() => logged > 10, "log");
+            w.RequestOutputsOff();
+            Wait(() => MainWindowVm.StatusText1(state) == "OFF" && MainWindowVm.StatusText2(state) == "OFF", "outputs off");
+            Check(errors.Count == 0, "no errors");
+            w.RequestShutdown();
+            Check(thread.Join(5000), "worker ends");
+        }
+
         static void TestFirmware()
         {
             Console.WriteLine("Firmware download");
@@ -288,16 +342,27 @@ namespace HP663xxCtrl.Tests
             w.Stop();
         }
 
+        // Without arguments runs everything, or only the tests named, so that
+        // several can run at the same time.
         [STAThread]
-        static int Main()
+        static int Main(string[] args)
         {
-            TestStatusText();
-            TestApply();
-            TestResetAndAcquire();
-            TestLogging();
-            TestErrors();
-            TestOtherModels();
-            TestFirmware();
+            var tests = new Dictionary<string, Action>
+            {
+                { "status", TestStatusText },
+                { "apply", TestApply },
+                { "acquire", TestResetAndAcquire },
+                { "logging", TestLogging },
+                { "errors", TestErrors },
+                { "models", TestOtherModels },
+                { "off", TestOutputsOff },
+                { "simulator", TestSimulator },
+                { "firmware", TestFirmware },
+            };
+            foreach (var test in tests)
+            {
+                if (args.Length == 0 || Array.IndexOf(args, test.Key) >= 0) test.Value();
+            }
             Console.WriteLine(failed == 0 ? "ALL OK" : failed + " FAILED");
             return failed;
         }

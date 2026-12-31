@@ -1,29 +1,34 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <!-- Light theme (default / original look) -->
-    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#FFF0F0F0"/>
-    <SolidColorBrush x:Key="WindowForegroundBrush" Color="#FF000000"/>
+    <!-- Light theme (default) -->
+    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#FFF4F6F9"/>
+    <SolidColorBrush x:Key="WindowForegroundBrush" Color="#FF1C2430"/>
 
-    <SolidColorBrush x:Key="GroupBoxBackgroundBrush" Color="#FFFFF5F5"/>
-    <SolidColorBrush x:Key="GroupBoxBorderBrush" Color="DarkOrange"/>
+    <SolidColorBrush x:Key="CardBackgroundBrush" Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="CardBorderBrush" Color="#FFDDE1E7"/>
 
-    <SolidColorBrush x:Key="MenuBackgroundBrush" Color="#FFF0F0F0"/>
-    <SolidColorBrush x:Key="StatusBarBackgroundBrush" Color="#FFF0F0F0"/>
-    <SolidColorBrush x:Key="StatusBarForegroundBrush" Color="#FF000000"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#FF2563EB"/>
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="MutedBrush" Color="#FF5B6472"/>
+    <SolidColorBrush x:Key="HoverBrush" Color="#FFE8ECF2"/>
 
-    <SolidColorBrush x:Key="ButtonBackgroundBrush" Color="#FFE1E1E1"/>
-    <SolidColorBrush x:Key="ButtonForegroundBrush" Color="#FF000000"/>
+    <SolidColorBrush x:Key="MenuBackgroundBrush" Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="StatusBarBackgroundBrush" Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="StatusBarForegroundBrush" Color="#FF1C2430"/>
 
-    <SolidColorBrush x:Key="SplitterBackgroundBrush" Color="#FFDDDDDD"/>
+    <SolidColorBrush x:Key="ButtonBackgroundBrush" Color="#FFEEF1F5"/>
+    <SolidColorBrush x:Key="ButtonForegroundBrush" Color="#FF1C2430"/>
+
+    <SolidColorBrush x:Key="SplitterBackgroundBrush" Color="#FFF4F6F9"/>
 
     <!-- TextBox / ComboBox / numeric input boxes -->
     <SolidColorBrush x:Key="ControlBackgroundBrush" Color="#FFFFFFFF"/>
-    <SolidColorBrush x:Key="ControlForegroundBrush" Color="#FF000000"/>
-    <SolidColorBrush x:Key="ControlBorderBrush" Color="#FFABADB3"/>
+    <SolidColorBrush x:Key="ControlForegroundBrush" Color="#FF1C2430"/>
+    <SolidColorBrush x:Key="ControlBorderBrush" Color="#FFB9C0CB"/>
 
     <!-- ZedGraph colors (applied in code-behind since the graph is WinForms-hosted) -->
     <Color x:Key="GraphBackColor">#FFFFFFFF</Color>
-    <Color x:Key="GraphForeColor">#FF000000</Color>
+    <Color x:Key="GraphForeColor">#FF1C2430</Color>
 
 </ResourceDictionary>

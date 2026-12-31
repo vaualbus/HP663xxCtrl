@@ -6,8 +6,13 @@
     <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#FF1E1E1E"/>
     <SolidColorBrush x:Key="WindowForegroundBrush" Color="#FFD4D4D4"/>
 
-    <SolidColorBrush x:Key="GroupBoxBackgroundBrush" Color="#FF252526"/>
-    <SolidColorBrush x:Key="GroupBoxBorderBrush" Color="#FF3E7CB1"/>
+    <SolidColorBrush x:Key="CardBackgroundBrush" Color="#FF282A2D"/>
+    <SolidColorBrush x:Key="CardBorderBrush" Color="#FF3A3A3D"/>
+
+    <SolidColorBrush x:Key="AccentBrush" Color="#FF4C9AED"/>
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#FF10161D"/>
+    <SolidColorBrush x:Key="MutedBrush" Color="#FFA0A4AB"/>
+    <SolidColorBrush x:Key="HoverBrush" Color="#FF33363B"/>
 
     <SolidColorBrush x:Key="MenuBackgroundBrush" Color="#FF1E1E1E"/>
     <SolidColorBrush x:Key="StatusBarBackgroundBrush" Color="#FF1E1E1E"/>
@@ -24,7 +29,7 @@
     <SolidColorBrush x:Key="ControlBorderBrush" Color="#FF6B6B6B"/>
 
     <!-- ZedGraph colors (applied in code-behind since the graph is WinForms-hosted) -->
-    <Color x:Key="GraphBackColor">#FF1E1E1E</Color>
+    <Color x:Key="GraphBackColor">#FF282A2D</Color>
     <Color x:Key="GraphForeColor">#FFD4D4D4</Color>
 
     <!-- Default WPF control chrome (TabControl content pane, disabled ComboBox,

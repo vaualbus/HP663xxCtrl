@@ -1,4 +1,4 @@
-﻿<Window
+<Window
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:zed="clr-namespace:ZedGraph;assembly=ZedGraph"
@@ -6,729 +6,386 @@
         xmlns:local="clr-namespace:HP663xxCtrl"
         x:Class="HP663xxCtrl.MainWindow"
         Title="HP663xx Control" Closing="Window_Closing"
-        Width="1180" Height="820"
-        MinWidth="900" MinHeight="600"
+        Width="1280" Height="860"
+        MinWidth="1000" MinHeight="600"
+        FontFamily="Segoe UI" FontSize="12"
+        UseLayoutRounding="True"
         Background="{DynamicResource WindowBackgroundBrush}"
         Foreground="{DynamicResource WindowForegroundBrush}" >
     <Window.DataContext>
         <local:MainWindowVm />
     </Window.DataContext>
     <Window.Resources>
-        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
-        <Style TargetType="{x:Type Control}" x:Key="BoldFixed">
-            <Setter Property="FontFamily" Value="Consolas" />
-            <Setter Property="FontWeight" Value="Bold"/>
-        </Style>
-        <Style TargetType="{x:Type TextBlock}" x:Key="TB_BoldFixed">
-            <Setter Property="FontFamily" Value="Consolas" />
-            <Setter Property="FontWeight" Value="Bold"/>
-        </Style>
-        <Style TargetType="{x:Type FrameworkElement}" x:Key="Ch2_Visibility">
-            <Setter Property="Visibility" Value="{Binding HasChannel2, Converter={StaticResource BooleanToVisibilityConverter}}" />
-        </Style>
-        <Style TargetType="{x:Type FrameworkElement}" x:Key="OVP_Visibility">
-            <Setter Property="Visibility" Value="{Binding HasOVP, Converter={StaticResource BooleanToVisibilityConverter}}" />
-        </Style>
-      <Style TargetType="GroupBox">
-        <Setter Property="Padding" Value="4"/>
-        <Setter Property="Background" Value="{DynamicResource GroupBoxBackgroundBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource GroupBoxBorderBrush}"/>
-        <Setter Property="Foreground" Value="{DynamicResource WindowForegroundBrush}"/>
-      </Style>
-
-      <Style TargetType="Button">
-        <Setter Property="Margin" Value="1,1"/>
-        <Setter Property="Background" Value="{DynamicResource ButtonBackgroundBrush}"/>
-        <Setter Property="Foreground" Value="{DynamicResource ButtonForegroundBrush}"/>
-      </Style>
-
-      <Style TargetType="ComboBox">
-        <Setter Property="Margin" Value="1,1"/>
-        <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-        <Setter Property="Foreground" Value="{DynamicResource ControlForegroundBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}"/>
-      </Style>
-
-      <Style TargetType="ComboBoxItem">
-        <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-        <Setter Property="Foreground" Value="{DynamicResource ControlForegroundBrush}"/>
-      </Style>
-
-      <Style TargetType="TextBox">
-        <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-        <Setter Property="Foreground" Value="{DynamicResource ControlForegroundBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}"/>
-      </Style>
-
-      <Style TargetType="{x:Type numericInput:DoubleBox}">
-        <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-        <Setter Property="Foreground" Value="{DynamicResource ControlForegroundBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}"/>
-      </Style>
-
-      <Style TargetType="{x:Type numericInput:IntBox}">
-        <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-        <Setter Property="Foreground" Value="{DynamicResource ControlForegroundBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}"/>
-      </Style>
-
-      <Style TargetType="Label">
-        <Setter Property="Foreground" Value="{DynamicResource WindowForegroundBrush}"/>
-      </Style>
-
-      <Style TargetType="CheckBox">
-        <Setter Property="Foreground" Value="{DynamicResource WindowForegroundBrush}"/>
-      </Style>
-
-      <Style TargetType="RadioButton">
-        <Setter Property="Foreground" Value="{DynamicResource WindowForegroundBrush}"/>
-      </Style>
-
-      <Style TargetType="TabControl">
-        <Setter Property="Background" Value="{DynamicResource WindowBackgroundBrush}"/>
-      </Style>
-
-      <Style TargetType="TabItem">
-        <Setter Property="Foreground" Value="{DynamicResource WindowForegroundBrush}"/>
-        <Setter Property="Background" Value="{DynamicResource GroupBoxBackgroundBrush}"/>
-      </Style>
-
-      <Style TargetType="Menu">
-        <Setter Property="Background" Value="{DynamicResource MenuBackgroundBrush}"/>
-      </Style>
-
-      <Style TargetType="MenuItem">
-        <Setter Property="Background" Value="{DynamicResource MenuBackgroundBrush}"/>
-        <Setter Property="Foreground" Value="{DynamicResource WindowForegroundBrush}"/>
-      </Style>
-
-      <Style TargetType="StatusBar">
-        <Setter Property="Background" Value="{DynamicResource StatusBarBackgroundBrush}"/>
-      </Style>
-
-      <Style TargetType="StatusBarItem">
-        <Setter Property="Foreground" Value="{DynamicResource StatusBarForegroundBrush}"/>
-      </Style>
-
-      <Style x:Key="ChannelHiddenAtStartup" TargetType="UIElement">
-        <Setter Property="Visibility" Value="Hidden"/>
-      </Style>
-      
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
     </Window.Resources>
-  
-    <Grid>
 
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="290" MinWidth="240" MaxWidth="420"/>
-          <!-- Left panel (drag the splitter to resize) -->
-          <ColumnDefinition Width="6"/>
-          <!-- Splitter -->
-          <ColumnDefinition Width="*" MinWidth="420"/>
-          <!-- Main content -->
-        </Grid.ColumnDefinitions>
+    <DockPanel>
 
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto"/>
-          <!-- Menu -->
-          <RowDefinition Height="Auto"/>
-          <!-- Tabs -->
-          <RowDefinition Height="*"/>
-          <!-- Graph -->
-          <RowDefinition Height="Auto"/>
-          <!-- Status -->
-        </Grid.RowDefinitions>
-      
-        <Menu Grid.Row="0" Grid.ColumnSpan="3">
-            <MenuItem Header="_File">
-                <MenuItem Header="E_xit" Click="OnMenuItem_Exit"/>
-            </MenuItem>
-            <MenuItem Header="_Edit">
-                <MenuItem Header="Cu_t" Command="ApplicationCommands.Cut"/>
-                <MenuItem Header="_Copy" Command="ApplicationCommands.Copy"/>
-                <MenuItem Header="Co_py" Command="ApplicationCommands.Paste"/>
-            </MenuItem>
-            <MenuItem Header="_Tools">
-                <MenuItem Header="Download Firmware" Command="{Binding DLFirmwareCommand}"/>
-            </MenuItem>
-            <MenuItem Header="_View">
-                <MenuItem x:Name="ThemeMenu" Header="Theme">
-                    <MenuItem Header="_Light" Tag="Light" IsCheckable="True" IsChecked="True" Click="ThemeMenuItem_Click"/>
-                    <MenuItem Header="_Dark" Tag="Dark" IsCheckable="True" Click="ThemeMenuItem_Click"/>
-                    <MenuItem Header="_Blue" Tag="Blue" IsCheckable="True" Click="ThemeMenuItem_Click"/>
-                    <MenuItem Header="Solarized D_ark" Tag="SolarizedDark" IsCheckable="True" Click="ThemeMenuItem_Click"/>
-                    <MenuItem Header="Solarized _Light" Tag="SolarizedLight" IsCheckable="True" Click="ThemeMenuItem_Click"/>
-                    <MenuItem Header="_Nord" Tag="Nord" IsCheckable="True" Click="ThemeMenuItem_Click"/>
-                </MenuItem>
-            </MenuItem>
-        </Menu>
-            
-        <GridSplitter Grid.Row="1" Grid.RowSpan="2" Grid.Column="1"
-                      Width="6" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                      Background="{DynamicResource SplitterBackgroundBrush}" ResizeBehavior="PreviousAndNext" ShowsPreview="True"/>
+        <!-- ===== Top bar ===== -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource MenuBackgroundBrush}"
+                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,0,1" Padding="8,7,12,7">
+            <DockPanel LastChildFill="False">
+                <Menu VerticalAlignment="Center">
+                    <MenuItem Header="_File">
+                        <MenuItem Header="E_xit" Click="OnMenuItem_Exit"/>
+                    </MenuItem>
+                    <MenuItem Header="_Edit">
+                        <MenuItem Header="Cu_t" Command="ApplicationCommands.Cut"/>
+                        <MenuItem Header="_Copy" Command="ApplicationCommands.Copy"/>
+                        <MenuItem Header="_Paste" Command="ApplicationCommands.Paste"/>
+                    </MenuItem>
+                    <MenuItem Header="_Tools">
+                        <MenuItem Header="Download _firmware..." Command="{Binding DLFirmwareCommand}"/>
+                    </MenuItem>
+                    <MenuItem Header="_View">
+                        <MenuItem x:Name="ThemeMenu" Header="_Theme">
+                            <MenuItem Header="_Light" Tag="Light" Click="ThemeMenuItem_Click"/>
+                            <MenuItem Header="_Dark" Tag="Dark" Click="ThemeMenuItem_Click"/>
+                            <MenuItem Header="_Blue" Tag="Blue" Click="ThemeMenuItem_Click"/>
+                            <MenuItem Header="Solarized d_ark" Tag="SolarizedDark" Click="ThemeMenuItem_Click"/>
+                            <MenuItem Header="_Solarized light" Tag="SolarizedLight" Click="ThemeMenuItem_Click"/>
+                            <MenuItem Header="_Nord" Tag="Nord" Click="ThemeMenuItem_Click"/>
+                        </MenuItem>
+                    </MenuItem>
+                </Menu>
 
-        <ScrollViewer Grid.Row="1" Grid.RowSpan="2" Grid.Column="0"
-                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="5,5,0,5">
-            <GroupBox Header="Connection" >
-                <StackPanel >
-                    <Label Content="Address:" />
-                    <ComboBox x:Name="AddressComboBox"  AllowDrop="True" IsEditable="True" />
-                    <UniformGrid 
-                           Rows="1"
-                           Columns="2"
-                           HorizontalAlignment="Stretch"
-                           Margin="0,10,0,0" >
-                    <Button x:Name="ConnectButton" Content="Connect"  Click="GoButton_Click"/>
-                    <Button x:Name="DisconnectButton" Content="Disconnect" Click="DisconnectButton_Click" IsEnabled="False"/>
-                  </UniformGrid>
-                </StackPanel>
-            </GroupBox>
-            
-            <GroupBox Header="Program">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition />
-                        <RowDefinition />
-                        <RowDefinition />
-                        <RowDefinition />
-                        <RowDefinition />
-                        <RowDefinition />
-                    </Grid.RowDefinitions>
+                <ComboBox x:Name="AddressComboBox" Width="190" Margin="16,0,6,0" IsEditable="True"
+                          AutomationProperties.Name="Address"
+                          ToolTip="VISA address of the instrument. SIMULATOR is a 66319D without the hardware."/>
+                <Button x:Name="ConnectButton" Content="Connect" Width="96" Style="{StaticResource PrimaryButton}" Click="ConnectButton_Click"/>
+                <Ellipse x:Name="ConnectionDot" Width="9" Height="9" Margin="16,1,7,0" Fill="{StaticResource OffBrush}"/>
+                <TextBlock x:Name="ConnectionStatusText" Text="Disconnected" VerticalAlignment="Center"/>
+                <TextBlock x:Name="ModelText" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0"/>
 
-                    <Button Grid.Row="1"  x:Name="ResetInstrumentButton"
-                            Content="Reset Instrument"
-                            Click="ResetIntruementButton_Click"
-                            IsEnabled="False"
-                            Margin="4,0"/>
+                <Button x:Name="OutputsOffButton" DockPanel.Dock="Right" Content="Outputs off" Style="{StaticResource DangerButton}"
+                        IsEnabled="{Binding IsConnected}" Click="OutputsOffButton_Click"
+                        ToolTip="Switches the outputs off now. Stops a running measurement or log first."/>
+            </DockPanel>
+        </Border>
 
-                    <Separator Grid.Row="2" Margin="0,8"/>
+        <!-- ===== Status bar ===== -->
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource StatusBarBackgroundBrush}"
+                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="14,5">
+            <DockPanel>
+                <TextBlock x:Name="ActivityText" Text="Idle" Width="200" Foreground="{DynamicResource StatusBarForegroundBrush}"/>
+                <TextBlock x:Name="ErrorLog" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                           Foreground="{DynamicResource StatusBarForegroundBrush}"/>
+            </DockPanel>
+        </Border>
 
-                    <ComboBox Name="InstrumentProgramsList"  Grid.Row="3" Grid.ColumnSpan="1"  AllowDrop="True" SelectedIndex="0"  />
+        <Grid Margin="12,12,12,4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="330" MinWidth="300" MaxWidth="460"/>
+                <ColumnDefinition Width="10"/>
+                <ColumnDefinition Width="*" MinWidth="420"/>
+            </Grid.ColumnDefinitions>
 
-                    <Separator Grid.Row="4" Margin="0,8"/>
+            <GridSplitter Grid.Column="1" Width="10" HorizontalAlignment="Stretch" Background="Transparent" ResizeBehavior="PreviousAndNext"/>
 
-                    <UniformGrid Grid.Row="5"
-                           Grid.ColumnSpan="1"
-                           Rows="1"
-                           Columns="2"
-                           HorizontalAlignment="Stretch"
-                           Margin="0,2,0,0">
+            <!-- ===== Left: outputs and settings ===== -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
 
-                        <Button x:Name="RecallProgramButton"
-                            Content="Recall"
-                            Click="RecallProgramButton_Click"
-                            IsEnabled="False"
-                            Margin="4,0"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <Grid>
+                                <TextBlock Text="Output 1" Style="{StaticResource CardTitle}"/>
+                                <Border x:Name="Ch1Badge" Style="{StaticResource Badge}">
+                                    <TextBlock x:Name="Ch1StatusLabel" Text="--"/>
+                                </Border>
+                            </Grid>
+                            <Grid Margin="0,4,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <TextBlock x:Name="Ch1VLabel" Text="-.---" Style="{StaticResource Reading}"/>
+                                    <TextBlock Text="V" Style="{StaticResource ReadingUnit}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <TextBlock x:Name="Ch1ILabel" Text="-.----" Style="{StaticResource Reading}"/>
+                                    <TextBlock x:Name="Ch1IUnit" Text="A" Style="{StaticResource ReadingUnit}"/>
+                                </StackPanel>
+                            </Grid>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Voltage (V)" Style="{StaticResource FieldLabel}"/>
+                                    <numericInput:DoubleBox x:Name="CH1VTextBox" MinValue="0" Value="{Binding V1}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Current limit (A)" Style="{StaticResource FieldLabel}"/>
+                                    <numericInput:DoubleBox x:Name="CH1ITextBox" MinValue="0" Value="{Binding I1}"/>
+                                </StackPanel>
+                            </Grid>
+                            <Grid Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition/>
+                                </Grid.ColumnDefinitions>
+                                <DockPanel Visibility="{Binding HasOVP, Converter={StaticResource BoolToVisibility}}">
+                                    <CheckBox x:Name="OVPCheckbox" Content="OVP" Margin="0,0,8,0" IsEnabled="{Binding CanEdit}"
+                                              ToolTip="Overvoltage protection: switches the output off above this voltage"/>
+                                    <numericInput:DoubleBox x:Name="OVPLevelTextBox" Value="{Binding OVPLevel}" CanValueBeNull="True" MinValue="0" MaxValue="22"/>
+                                </DockPanel>
+                                <CheckBox x:Name="OCPCheckbox" Grid.Column="2" Content="OCP" IsEnabled="{Binding CanEdit}"
+                                          ToolTip="Overcurrent protection: switches the output off when the current limit is reached"/>
+                            </Grid>
+                            <CheckBox x:Name="EnableOutputCheckbox" Content="Output 1 on" Margin="0,10,0,0" IsEnabled="{Binding CanEdit}"/>
+                        </StackPanel>
+                    </Border>
 
-                        <Button x:Name="SaveProgramButton"
-                            Content="Save Program"
-                            Click="SaveProgramButton_Click"
-                            IsEnabled="False"
-                            Margin="3,0"/>
-                        
-                    </UniformGrid>
+                    <Border Style="{StaticResource Card}" Visibility="{Binding HasChannel2, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel>
+                            <Grid>
+                                <TextBlock Text="Output 2" Style="{StaticResource CardTitle}"/>
+                                <Border x:Name="Ch2Badge" Style="{StaticResource Badge}">
+                                    <TextBlock x:Name="Ch2StatusLabel" Text="--"/>
+                                </Border>
+                            </Grid>
+                            <Grid Margin="0,4,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <TextBlock x:Name="Ch2VLabel" Text="-.---" Style="{StaticResource Reading}"/>
+                                    <TextBlock Text="V" Style="{StaticResource ReadingUnit}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <TextBlock x:Name="Ch2ILabel" Text="-.----" Style="{StaticResource Reading}"/>
+                                    <TextBlock Text="A" Style="{StaticResource ReadingUnit}"/>
+                                </StackPanel>
+                            </Grid>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Voltage (V)" Style="{StaticResource FieldLabel}"/>
+                                    <numericInput:DoubleBox x:Name="CH2VTextBox" MinValue="0" Value="{Binding V2}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Current limit (A)" Style="{StaticResource FieldLabel}"/>
+                                    <numericInput:DoubleBox x:Name="CH2ITextBox" MinValue="0" Value="{Binding I2}"/>
+                                </StackPanel>
+                            </Grid>
+                            <CheckBox x:Name="Enable2OutputCheckbox" Content="Output 2 on" Margin="0,10,0,0" IsEnabled="{Binding CanEdit}"/>
+                        </StackPanel>
+                    </Border>
 
-                </Grid>
-            </GroupBox>
-            <GroupBox Header="Channel 1">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1*"/>
-                        <ColumnDefinition Width="1*"/>
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="1*"/>
-                        <RowDefinition Height="1*"/>
-                    </Grid.RowDefinitions>
-                    <TextBlock x:Name="Ch1VLabel"  Text="+0.--- V" Grid.Row="0" Grid.Column="0"  HorizontalAlignment="Center" Style="{StaticResource TB_BoldFixed}"/>
-                    <TextBlock x:Name="Ch1ILabel" Text="+0.---- A" Grid.Row="0" Grid.Column="1"  HorizontalAlignment="Center" Style="{StaticResource TB_BoldFixed}"/>
-                    <TextBlock x:Name="Ch1StatusLabel"  Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Style="{StaticResource TB_BoldFixed}" HorizontalAlignment="Center"  >
-                        <TextBlock.RenderTransform>
-                            <ScaleTransform ScaleX="0.8" ScaleY="0.8" />
-                        </TextBlock.RenderTransform><Run Text="OVP OCP CV CC+"/></TextBlock>
-                </Grid>
-            </GroupBox>
-            <GroupBox x:Name="CH2ReadbackGroupBox" Header="Channel 2">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1*"/>
-                        <ColumnDefinition Width="1*"/>
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="1*"/>
-                        <RowDefinition Height="1*"/>
-                    </Grid.RowDefinitions>
-
-                    <TextBlock x:Name="Ch2VLabel"  Text="+0.--- V" Grid.Row="0" Grid.Column="0"  HorizontalAlignment="Center" Style="{StaticResource TB_BoldFixed}"/>
-                    <TextBlock x:Name="Ch2ILabel" Text="+0.---- A" Grid.Row="0" Grid.Column="1"  HorizontalAlignment="Center" Style="{StaticResource TB_BoldFixed}"/>
-                    <TextBlock x:Name="Ch2StatusLabel" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Style="{StaticResource TB_BoldFixed}" HorizontalAlignment="Center"  >
-                        <TextBlock.RenderTransform>
-                            <ScaleTransform ScaleX="0.8" ScaleY="0.8" />
-                        </TextBlock.RenderTransform><Run Text="OCP CV CC"/></TextBlock>
-                </Grid>
-            </GroupBox>
-            <GroupBox x:Name="DVMGroupBox" Header="DVM" Visibility="{Binding HasDVM, Converter={StaticResource BooleanToVisibilityConverter}}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1*"/>
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="1*"/>
-                    </Grid.RowDefinitions>
-                    <TextBlock x:Name="DVMVLabel" Text="+0.--- V" Grid.Row="0" Grid.Column="0"  HorizontalAlignment="Center" Style="{StaticResource TB_BoldFixed}"/>
-                </Grid>
-            </GroupBox>
-
-          <GroupBox Header="Program">
-            <Grid>
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="15"/>
-                <!-- Channel label -->
-                <ColumnDefinition Width="*"/>
-                <!-- Voltage -->
-                <ColumnDefinition Width="8"/>
-                <!-- SPACER -->
-                <ColumnDefinition Width="*"/>
-                <!-- Current -->
-                <ColumnDefinition Width="Auto"/>
-                <!-- Enable -->
-              </Grid.ColumnDefinitions>
-
-              <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/> <!-- Header -->
-                <RowDefinition Height="Auto"/> <!-- CH1 -->
-                <RowDefinition Height="6"/> <!-- Spacer -->
-                <RowDefinition Height="Auto"/> <!-- CH2 -->
-                <RowDefinition Height="Auto"/> <!-- Separator 1 -->
-                <RowDefinition Height="Auto"/> <!-- OVP / OCP -->
-                <RowDefinition Height="Auto"/> <!-- Separator 2 -->
-                <RowDefinition Height="Auto"/> <!-- Buttons -->
-              </Grid.RowDefinitions>
-
-              <!-- Column headers -->
-              <TextBlock Grid.Row="0" Grid.Column="1"
-                         Text="V"
-                         HorizontalAlignment="Center"/>
-
-              <TextBlock Grid.Row="0" Grid.Column="3"
-                         Text="I"
-                         HorizontalAlignment="Center"/>
-
-              <!-- ===== Channel 1 ===== -->
-              <TextBlock Grid.Row="1" Grid.Column="0"
-                          Text="1:"
-                          VerticalAlignment="Center"/>
-
-              <numericInput:DoubleBox x:Name="CH1VTextBox"
-                                      Grid.Row="1" Grid.Column="1"
-                                      MinValue="0.0"
-                                      Value="{Binding V1}"/>
-
-              <numericInput:DoubleBox x:Name="CH1ITextBox"
-                                      Grid.Row="1" Grid.Column="3"
-                                      MinValue="0.0"
-                                      Value="{Binding I1}"/>
-
-              <CheckBox x:Name="EnableOutputCheckbox"
-                        Grid.Row="1" Grid.Column="4"
-                        Content="EN1"
-                        VerticalAlignment="Center"
-                        HorizontalAlignment="Right"
-                        Margin="6,0"/>
-              
-              <!-- ===== Channel 2 ===== -->
-              <TextBlock x:Name="CH2ProgramLabel"
-                          Grid.Row="3" Grid.Column="0"
-                          Text="2:"
-                          VerticalAlignment="Center"
-                          Style="{StaticResource Ch2_Visibility}"/>
-
-              <numericInput:DoubleBox x:Name="CH2VTextBox"
-                                      Grid.Row="3" Grid.Column="1"
-                                      MinValue="0.0"
-                                      Value="{Binding V2}"
-                                      Style="{StaticResource Ch2_Visibility}"/>
-
-              <numericInput:DoubleBox x:Name="CH2ITextBox"
-                                      Grid.Row="3" Grid.Column="3"
-                                      MinValue="0.0"
-                                      Value="{Binding I2}"
-                                      Style="{StaticResource Ch2_Visibility}"/>
-
-              <CheckBox x:Name="Enable2OutputCheckbox"
-                        Grid.Row="3" Grid.Column="4"
-                        Content="EN2"
-                        IsEnabled="False"
-                        VerticalAlignment="Center"
-                        HorizontalAlignment="Right"
-                        Margin="6,0"
-                        Style="{StaticResource Ch2_Visibility}" />
-
-
-              <!-- ===== Separator ===== -->
-              <Separator Grid.Row="4"
-                          Grid.ColumnSpan="5"
-                          Margin="0,8"/>
-
-              <!-- ===== OVP / OCP ===== -->
-              <DockPanel Grid.Row="5"
-                         Grid.ColumnSpan="4"
-                         VerticalAlignment="Center"
-                         Margin="0,4"
-                         Style="{StaticResource OVP_Visibility}">
-
-                <CheckBox x:Name="OVPCheckbox"
-                          DockPanel.Dock="Left"
-                          Content="OVP:"
-                          VerticalAlignment="Center"
-                          Margin="0,0,8,0"/>
-
-                <numericInput:DoubleBox x:Name="OVPLevelTextBox"
-                                        Value="{Binding OVPLevel}"
-                                        CanValueBeNull="True"
-                                        MinValue="0"
-                                        MaxValue="22"/>
-              </DockPanel>
-
-              <CheckBox x:Name="OCPCheckbox"
-                        Grid.Row="5" Grid.Column="4"
-                        Content="OCP"
-                        VerticalAlignment="Center"
-                        HorizontalAlignment="Right"
-                        Margin="6,0"/>
-
-              <!-- Separator before buttons -->
-              <Separator Grid.Row="6" Grid.ColumnSpan="5" />
-              
-              <!-- ===== Buttons ===== -->
-              
-              <UniformGrid Grid.Row="7"
-                           Grid.ColumnSpan="5"
-                           Rows="1"
-                           Columns="2"
-                           HorizontalAlignment="Stretch"
-                           Margin="0,10,0,0">
-
-                <Button x:Name="ClearProtectionButton"
-                        Content="Clear Prot."
-                        Click="ClearProtectionButton_Click"
-                        IsEnabled="False"
-                        Margin="4,0"/>
-
-                <Button x:Name="ApplyProgramButton"
-                        Content="Apply"
-                        Click="ApplyProgramButton_Click"
-                        IsEnabled="False"
-                        Margin="4,0"/>
-                
-              </UniformGrid>
-            </Grid>
-          </GroupBox>
-          
-            <GroupBox Header="Ch. 1 Measurement Mode">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="1*"/>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition/>
-                        <RowDefinition/>
-                        <RowDefinition/>
-                        <RowDefinition/>
-                    </Grid.RowDefinitions>
-                  
-                    <Label Grid.Row="0" Grid.Column="0"  Content="Current Range: " VerticalAlignment="Center"/>
-                    <ComboBox Name="CurrentRangeComboBox" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2"  AllowDrop="True" SelectedIndex="1" SelectionChanged="ComboBox_SelectionChanged" ItemsSource="{Binding I1Ranges}">
-                    </ComboBox>
-
-                    <Label Grid.Row="1" Grid.Column="0"  Content="Current Mode: " VerticalAlignment="Center"/>
-                    <ComboBox Name="ACDCDetectorComboBox"  Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2"  AllowDrop="True" SelectedIndex="1" SelectionChanged="ACDCDetectorComboBox_SelectionChanged">
-                        <ComboBoxItem Tag="DC" Content="DC"/>
-                        <!-- high range only? -->
-                        <ComboBoxItem Tag="ACDC" Content="ACDC"/>
-                    </ComboBox>
-
-                    <Label Grid.Row="2" Grid.Column="0" Content="Window Type" VerticalAlignment="Center" />
-                    <ComboBox Name="MeasWindowTypeBox" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" AllowDrop="True" SelectedIndex="0" SelectionChanged="MeasWindowType_SelectionChanged">
-                        <ComboBoxItem Tag="Hanning" Content="Hanning" />
-                        <ComboBoxItem Tag="Rect"    Content="Rect" />
-                    </ComboBox>
-
-                    <Label Grid.Row="3" Grid.Column="0" Content="Output Compensation" VerticalAlignment="Center" />
-                    <ComboBox Name="OutCompMode" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" AllowDrop="True" SelectedIndex="0" SelectionChanged="OutCompMode_SelectionChanged" >
-                      <ComboBoxItem Tag="Low"   Content="Low" />
-                      <ComboBoxItem Tag="High"  Content="High" />
-                      <ComboBoxItem x:Name="HighAlwaysItem" Tag="High_Always"  Content="High Always" />
-                    </ComboBox>
-                </Grid>
-            </GroupBox>
-
-<GroupBox Header="DisplayControl">
-    <Grid Margin="8">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto"/> <!-- Label -->
-            <ColumnDefinition Width="12"/>
-            <ColumnDefinition Width="*"/>    <!-- TextBox -->
-            <ColumnDefinition Width="12"/>
-            <ColumnDefinition Width="Auto"/> <!-- Right buttons -->
-        </Grid.ColumnDefinitions>
-
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-
-        <!-- TextBox (NO column span!) -->
-        <TextBox x:Name="DisplayTextToSend"
-                 Grid.Row="0"
-                 Grid.Column="0"
-                 Grid.ColumnSpan="5"
-                 Padding="6"
-                 HorizontalAlignment="Stretch"
-                 VerticalAlignment="Center"
-                 Text="Hello World!" />
-
-        <!-- BIG Set Text button -->
-        <Button x:Name="SendText_Btn"
-                Grid.Row="1"
-                Grid.Column="0"
-                Grid.ColumnSpan="3"
-                Content="Set Text"
-                Height="48"
-                FontWeight="Bold"
-                Margin="0,8,0,0"
-                Click="SendText_Btn_Click"/>
-
-        <!-- Right-side buttons -->
-        <StackPanel Grid.Row="1"
-                    Grid.Column="4"
-                    Margin="0,8,0,0">
-
-            <Button x:Name="ClearDisplay_Btn"
-                    Content="Clear"
-                    MinWidth="90"
-                    Margin="0,0,0,6"
-                    Click="ClearDisplay_Btn_Click"/>
-
-            <Button x:Name="DisableDisplay_Btn"
-                    Content="Off"
-                    MinWidth="90"
-                    Click="DisableDisplay_Btn_Click"/>
-        </StackPanel>
-    </Grid>
-</GroupBox>
-          
-            <GroupBox Header="System Status">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="auto"/>
-                        <RowDefinition Height="auto"/>
-                    </Grid.RowDefinitions>
-                    <TextBlock x:Name="ErrorLog" Text="None" Grid.Row="1" Grid.Column="0" TextWrapping="Wrap" Margin="10,4,10,0" />
-                    <Button x:Name="GetErrors" Content="Get Errors" Grid.Row="0" Grid.Column="0" Margin="10,0,10,0" Click="GetErrors_Click"/>
-                </Grid>
-            </GroupBox>
-        </StackPanel>
-        </ScrollViewer>
-
-      <GroupBox Header="Acquisition"  Grid.Row="1" Grid.Column="2" Margin="10,5,10,0" >
-        <TabControl Grid.Row="1" Grid.Column="2"  x:Name="ControlTabs">
-            
-          <TabItem x:Name="AcquisitionTabItem" Header="Measure">
-                <StackPanel Orientation="Horizontal">
-                    <GroupBox Header="Acquisition" >
+                    <Border Style="{StaticResource Card}" Visibility="{Binding HasDVM, Converter={StaticResource BoolToVisibility}}">
                         <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition/>
-                                <ColumnDefinition/>
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="auto"/>
-                                <RowDefinition Height="auto"/>
-                                <RowDefinition Height="auto"/>
-                                <RowDefinition Height="auto"/>
-                                <RowDefinition Height="auto"/>
-                            </Grid.RowDefinitions>
-                            
-                            <StackPanel Grid.ColumnSpan="3" Orientation="Horizontal">
-                                <RadioButton GroupName="AcqSenseMode" x:Name="AcqVoltageRadioButton"  Tag="V" Content="Voltage "/>
-                                <RadioButton GroupName="AcqSenseMode" x:Name="AcqCurrentRadioButton" Tag="I" Content="Current " IsChecked="True"/>
-                                <RadioButton GroupName="AcqSenseMode" x:Name="AcqDVMRadioButton" Tag="DVM" Content="DVM " IsEnabled="False"
-                                             ToolTip="The DVM only returns averages, use Logging for it" ToolTipService.ShowOnDisabled="True"/>
+                            <TextBlock Text="Voltmeter (DVM)" Style="{StaticResource CardTitle}"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <TextBlock x:Name="DVMVLabel" Text="-.---" Style="{StaticResource Reading}" FontSize="20"/>
+                                <TextBlock Text="V" Style="{StaticResource ReadingUnit}" Margin="5,0,0,2"/>
                             </StackPanel>
-
-                            <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" Grid.Row="1">
-                                <RadioButton GroupName="AcqChannelSel" Tag="ACQ_SEL_CH_1" Content="CH1  " x:Name="AcqOutChannel1" IsChecked="True"/>
-                                <RadioButton GroupName="AcqChannelSel" Tag="ACQ_SEL_CH_2" Content="CH2  " x:Name="AcqOutChannel2" IsEnabled="False" />
-                            </StackPanel>
-
-                            <Label x:Name="DurationLabel" Grid.Row="2" Grid.Column="0" Content="Time (s): " VerticalAlignment="Center"/>
-                            <numericInput:DoubleBox x:Name="DurationTextBox" Grid.Row="2" Grid.Column="1" Value="{Binding AcqDuration}" VerticalAlignment="Center" MinValue="0"/>
-                            
-                            <Label x:Name="NumPointsLabel" Grid.Row="3" Grid.Column="0"  Content="Num Pts: " VerticalAlignment="Center"/>
-                            <numericInput:IntBox x:Name="NumPtsTextBox" Grid.Row="3" Grid.Column="1" Value="{Binding AcqNumPoints}" VerticalAlignment="Center" MinValue="1" MaxValue="4096"/>
-                            
-                            <Label x:Name="NumSegmentsLabel" Grid.Row="4" Grid.Column="0"  Content="Segments: " VerticalAlignment="Center"/>
-                            <numericInput:IntBox x:Name="NumSegmentsTextBox" Grid.Row="4" Grid.Column="1" Value="{Binding AcqSegments}" VerticalAlignment="Center" MinValue="1" />
                         </Grid>
-                    </GroupBox>
-                    <GroupBox Header="Trigger" >
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="auto"/>
-                                <ColumnDefinition  Width="auto" MinWidth="40pt"/>
-                                <ColumnDefinition  Width="auto"/>
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition/>
-                                <RowDefinition/>
-                                <RowDefinition/>
-                                <RowDefinition/>
-                            </Grid.RowDefinitions>
-                            <ComboBox x:Name="TriggerComboBox" Grid.Row="0" Grid.ColumnSpan="4"  AllowDrop="True" SelectedIndex="0">
-                                <ComboBoxItem Tag="IMMED" Content="Immediate"/>
-                                <ComboBoxItem Tag="POS" Content="Positive Slope"/>
-                                <ComboBoxItem Tag="NEG" Content="Negative Slope"/>
-                                <ComboBoxItem Tag="EITHER" Content="Either Slope"/>
-                            </ComboBox>
-                            <Label x:Name="TrigLevelLabel" Grid.Column="0" Grid.Row="1" Content="Trigger Level: " VerticalAlignment="Center"/>
-                            <numericInput:DoubleBox x:Name="TrigLevelTextBox"   Grid.Row="1" Grid.Column="1" Value="{Binding TriggerLevel}" VerticalAlignment="Center"/>
-                            
-                            <TextBlock Text=" A/V"   Grid.Row="1" Grid.Column="2" VerticalAlignment="Center"  />
-                            <Label Grid.Row="2" Grid.Column="0"  Content="Hysteresis: " VerticalAlignment="Center"/>
-                            <numericInput:DoubleBox x:Name="TrigHystTextBox"   Grid.Row="2" Grid.Column="1"  VerticalAlignment="Center"  MinValue="0" Value="{Binding TriggerHysteresis}" />
-                            
-                            <TextBlock Text=" A/V"   Grid.Row="2" Grid.Column="2" VerticalAlignment="Center" Grid.ColumnSpan="2"/>
-                            <Label x:Name="SampleOffsetLabel" Grid.Row="3" Grid.Column="0"  Content="Sample Offset: " VerticalAlignment="Center" Grid.ColumnSpan="2"  />
-                            <numericInput:IntBox x:Name="SampleOffsetTextBox" Grid.Row="3" Grid.Column="1"  Value="{Binding TriggerOffset}" VerticalAlignment="Center" MinValue="-2000" MaxValue="2000000000" />
-                        </Grid>
-                    </GroupBox>
-                  <GroupBox Header="Actions">
-                    <Grid>
+                    </Border>
 
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="100"/>
-                      </Grid.ColumnDefinitions>
-
-                      <Grid.RowDefinitions>
-                        <RowDefinition/>
-                        <RowDefinition/>
-                        <RowDefinition/>
-                      </Grid.RowDefinitions>
-                      
-                      <Button Grid.Row="0" x:Name="AcquireButton" Content="Start" Click="AcquireButton_Click" IsEnabled="False"/>
-                      <Button Grid.Row="1" x:Name="StopAcquireButton" Content="Stop" Click="StopAcquireButton_Click" IsEnabled="False"/>
-                      <Button Grid.Row="2" x:Name="SaveAcquireButton" Content="Save" Click="SaveAcquireButton_Click" IsEnabled="False"/>
-                    
-                  </Grid>
-                  </GroupBox>
-                </StackPanel>
-            </TabItem>
-
-            <TabItem x:Name="LoggingTabItem" Header="Logging">
-                <StackPanel Orientation="Horizontal">
-                    <GroupBox Header="Acquisition" >
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition />
-                                <ColumnDefinition/>
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="auto"/>
-                                <RowDefinition Height="auto"/>
-                                <RowDefinition Height="auto"/>
-                            </Grid.RowDefinitions>
-                            
-                            <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal">
-                                <RadioButton GroupName="LogSenseMode" x:Name="LogVoltageRadioButton"  Tag="V" Content="Voltage "/>
-                                <RadioButton GroupName="LogSenseMode" x:Name="LogCurrentRadioButton" Tag="I" Content="Current " IsChecked="True"/>
-                                <RadioButton GroupName="LogSenseMode" x:Name="LogDVMRadioButton" Tag="DVM" Content="DVM "/>
-                            </StackPanel>
-
-                            <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" Grid.Row="1">
-                                <RadioButton GroupName="LogChannelSel" Tag="LOG_SEL_CH_1" Content="CH1  " x:Name="LogOutChannel1" IsChecked="True"/>
-                                <RadioButton GroupName="LogChannelSel" Tag="LOG_SEL_CH_2" Content="CH2  " x:Name="LogOutChannel2" IsEnabled="False" />
-                            </StackPanel>
-
-                            <Label Grid.Row="2" Grid.Column="0" Content="Interval: "/>
-                            <numericInput:DoubleBox x:Name="LogInterval" MinValue="0" Grid.Row="2" Grid.Column="1"/>
-                        </Grid>
-                    </GroupBox>
-                    <GroupBox Header="Display">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition/>
-                                <RowDefinition/>
-                                <RowDefinition/>
-                                <RowDefinition/>
-                            </Grid.RowDefinitions>
-                          
-                            <CheckBox x:Name="LoggerMinCheckBox"  Content="Min"  Grid.Row="0" IsChecked="True" Checked="LoggerCurveCheckBox_Checked"  Unchecked="LoggerCurveCheckBox_Checked"/>
-                            <CheckBox x:Name="LoggerMeanCheckBox" Content="Mean" Grid.Row="1" IsChecked="True" Checked="LoggerCurveCheckBox_Checked"  Unchecked="LoggerCurveCheckBox_Checked"/>
-                            <CheckBox x:Name="LoggerMaxCheckBox"  Content="Max"  Grid.Row="2" IsChecked="True" Checked="LoggerCurveCheckBox_Checked"  Unchecked="LoggerCurveCheckBox_Checked"/>
-                            <CheckBox x:Name="LoggerRMSCheckBox"  Content="RMS"  Grid.Row="0" Grid.Column="1" Checked="LoggerCurveCheckBox_Checked" Unchecked="LoggerCurveCheckBox_Checked"/>
-                            <CheckBox x:Name="LoggerLowCheckBox"  Content="Low"  Grid.Row="1" Grid.Column="1" Checked="LoggerCurveCheckBox_Checked" Unchecked="LoggerCurveCheckBox_Checked"/>
-                            <CheckBox x:Name="LoggerHighCheckBox" Content="High" Grid.Row="2" Grid.Column="1" Checked="LoggerCurveCheckBox_Checked" Unchecked="LoggerCurveCheckBox_Checked"/>
-                        </Grid>
-                    </GroupBox>
-                    <GroupBox Header="Actions">
-                      <Grid>
-
+                    <Grid Margin="0,2,0,10">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="100"/>
-                          </Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="ApplyProgramButton" Content="Apply" Height="34" Style="{StaticResource PrimaryButton}"
+                                IsEnabled="{Binding CanEdit}" Click="ApplyProgramButton_Click"
+                                ToolTip="Sends the voltages, limits, protections and on/off boxes above"/>
+                        <Button x:Name="ClearProtectionButton" Grid.Column="2" Content="Clear protection" Height="34"
+                                IsEnabled="{Binding CanEdit}" Click="ClearProtectionButton_Click"/>
+                    </Grid>
 
-                          <Grid.RowDefinitions>
-                            <RowDefinition Height="35"/>
-                            <RowDefinition Height="35"/>
-                            <RowDefinition Height="35"/>
-                          </Grid.RowDefinitions>
-                        
-                        <Button Grid.Row="0" x:Name="LogButton" Content="Start" Click="LogButton_Click" IsEnabled="False"/>
-                        <Button Grid.Row="1" x:Name="StopLoggingButton" Content="Stop" Click="StopLoggingButton_Click" IsEnabled="False"/>
-                        <Button Grid.Row="2" x:Name="SaveLogDataButton" Content="Save" Click="SaveLogDataButton_Click" IsEnabled="False"/>
-                      </Grid>
-                    </GroupBox>
+                    <Expander Header="Measurement settings">
+                        <Grid IsEnabled="{Binding CanEdit}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition/>
+                                <ColumnDefinition Width="150"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="34"/>
+                                <RowDefinition Height="34"/>
+                                <RowDefinition Height="34"/>
+                                <RowDefinition Height="34"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="Current range" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="CurrentRangeComboBox" Grid.Column="1" ItemsSource="{Binding I1Ranges}" SelectionChanged="CurrentRange_SelectionChanged"/>
+                            <TextBlock Grid.Row="1" Text="Current detector" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="ACDCDetectorComboBox" Grid.Row="1" Grid.Column="1" SelectedIndex="1" SelectionChanged="ACDCDetectorComboBox_SelectionChanged">
+                                <ComboBoxItem Tag="DC" Content="DC"/>
+                                <ComboBoxItem Tag="ACDC" Content="AC + DC"/>
+                            </ComboBox>
+                            <TextBlock Grid.Row="2" Text="Window" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="MeasWindowTypeBox" Grid.Row="2" Grid.Column="1" SelectedIndex="0" SelectionChanged="MeasWindowType_SelectionChanged">
+                                <ComboBoxItem Tag="Hanning" Content="Hanning"/>
+                                <ComboBoxItem Tag="Rect" Content="Rectangular"/>
+                            </ComboBox>
+                            <TextBlock Grid.Row="3" Text="Output compensation" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="OutCompMode" Grid.Row="3" Grid.Column="1" SelectedIndex="0" IsEnabled="{Binding HasOutputComp}" SelectionChanged="OutCompMode_SelectionChanged">
+                                <ComboBoxItem Tag="Low" Content="Low"/>
+                                <ComboBoxItem Tag="High" Content="High"/>
+                                <ComboBoxItem Tag="High_Always" Content="High always" IsEnabled="{Binding HasHighAlwaysComp}"/>
+                            </ComboBox>
+                        </Grid>
+                    </Expander>
+
+                    <Expander Header="Instrument memory">
+                        <StackPanel IsEnabled="{Binding CanEdit}">
+                            <DockPanel>
+                                <TextBlock Text="Location" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <Button x:Name="SaveProgramButton" DockPanel.Dock="Right" Content="Save" Margin="6,0,0,0" Click="SaveProgramButton_Click"/>
+                                <Button x:Name="RecallProgramButton" DockPanel.Dock="Right" Content="Recall" Margin="6,0,0,0" Click="RecallProgramButton_Click"/>
+                                <ComboBox x:Name="InstrumentProgramsList"/>
+                            </DockPanel>
+                            <Button x:Name="ResetInstrumentButton" Content="Reset instrument" Margin="0,8,0,0" Click="ResetInstrumentButton_Click"/>
+                        </StackPanel>
+                    </Expander>
+
+                    <Expander Header="Front panel and errors">
+                        <StackPanel IsEnabled="{Binding CanEdit}">
+                            <TextBox x:Name="DisplayTextToSend" Text="Hello World!"/>
+                            <UniformGrid Rows="1" Margin="-3,8,-3,0">
+                                <Button Content="Show text" Margin="3,0" Click="SendText_Btn_Click"/>
+                                <Button Content="Clear" Margin="3,0" Click="ClearDisplay_Btn_Click"/>
+                                <Button x:Name="DisableDisplay_Btn" Content="Turn off" Margin="3,0" Click="DisableDisplay_Btn_Click"/>
+                            </UniformGrid>
+                            <Button Content="Read instrument errors" Margin="0,8,0,0" Click="GetErrors_Click"/>
+                        </StackPanel>
+                    </Expander>
                 </StackPanel>
-            </TabItem>
-          
-        </TabControl>
+            </ScrollViewer>
 
-      </GroupBox>
-      
-        <WindowsFormsHost Grid.Row="2" Grid.Column="2" Margin="10,5,10,10" x:Name="ZedGraphHost">
-            <zed:ZedGraphControl x:Name="zgc" />
-        </WindowsFormsHost>
+            <!-- ===== Right: measuring ===== -->
+            <DockPanel Grid.Column="2">
+                <Border DockPanel.Dock="Top" Style="{StaticResource Card}">
+                    <TabControl x:Name="ControlTabs">
 
-        <StatusBar Grid.Row="4" Grid.ColumnSpan="3" FontFamily="Consolas">
-          <StatusBar.ItemsPanel>
-            <ItemsPanelTemplate>
-              <Grid>
-                <Grid.RowDefinitions>
-                  <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="auto" />
-                  <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="auto" />
-                  <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-              </Grid>
-            </ItemsPanelTemplate>
-          </StatusBar.ItemsPanel>
-          <StatusBarItem  x:Name="ConnectionStatusBarItem" Content="DISCONNECTED" Grid.Column="0"/>
-          <Separator   Grid.Column="1"/>
-          <StatusBarItem x:Name="ActivityStatusBarItem" Content="IDLE"  Grid.Column="2"/>
-          <Separator   Grid.Column="3"/>
-          <StatusBarItem x:Name="ModelStatusBarItem" Content="-----"  Grid.Column="4"/>
-        </StatusBar>
-    </Grid>
+                        <TabItem x:Name="AcquisitionTabItem" Header="Waveform">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
+                                    <Button Content="Start" Width="70" Style="{StaticResource PrimaryButton}" IsEnabled="{Binding CanAcquire}" Click="AcquireButton_Click"/>
+                                    <Button Content="Stop" Width="70" Margin="6,0" IsEnabled="{Binding IsAcquiring}" Click="StopAcquireButton_Click"/>
+                                    <Button x:Name="SaveAcquireButton" Content="Save..." Width="70" IsEnabled="False" Click="SaveAcquireButton_Click"/>
+                                </StackPanel>
+                                <StackPanel IsEnabled="{Binding CanAcquire}">
+                                    <WrapPanel>
+                                        <StackPanel Margin="0,0,16,8">
+                                            <TextBlock Text="Measure" Style="{StaticResource FieldLabel}"/>
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton GroupName="AcqSenseMode" x:Name="AcqVoltageRadioButton" Content="Voltage"/>
+                                                <RadioButton GroupName="AcqSenseMode" x:Name="AcqCurrentRadioButton" Content="Current" IsChecked="True"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,16,8" Visibility="{Binding HasTwoMeasureChannels, Converter={StaticResource BoolToVisibility}}">
+                                            <TextBlock Text="Output" Style="{StaticResource FieldLabel}"/>
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton GroupName="AcqChannelSel" Content="1" x:Name="AcqOutChannel1" IsChecked="True"/>
+                                                <RadioButton GroupName="AcqChannelSel" Content="2" x:Name="AcqOutChannel2"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,8,8" Width="80">
+                                            <TextBlock Text="Time (s)" Style="{StaticResource FieldLabel}"/>
+                                            <numericInput:DoubleBox Value="{Binding AcqDuration}" MinValue="0"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,8,8" Width="80">
+                                            <TextBlock Text="Points" Style="{StaticResource FieldLabel}"/>
+                                            <numericInput:IntBox Value="{Binding AcqNumPoints}" MinValue="1" MaxValue="4096"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,8,8" Width="80">
+                                            <TextBlock Text="Segments" Style="{StaticResource FieldLabel}"/>
+                                            <numericInput:IntBox Value="{Binding AcqSegments}" MinValue="1"/>
+                                        </StackPanel>
+                                    </WrapPanel>
+                                    <WrapPanel>
+                                        <StackPanel Margin="0,0,8,0" Width="150">
+                                            <TextBlock Text="Trigger" Style="{StaticResource FieldLabel}"/>
+                                            <ComboBox x:Name="TriggerComboBox" SelectedIndex="0">
+                                                <ComboBoxItem Tag="IMMED" Content="Immediate"/>
+                                                <ComboBoxItem Tag="POS" Content="Rising edge"/>
+                                                <ComboBoxItem Tag="NEG" Content="Falling edge"/>
+                                                <ComboBoxItem Tag="EITHER" Content="Either edge"/>
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,8,0" Width="80">
+                                            <TextBlock Text="Level (V, A)" Style="{StaticResource FieldLabel}"/>
+                                            <numericInput:DoubleBox Value="{Binding TriggerLevel}"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,8,0" Width="80">
+                                            <TextBlock Text="Hysteresis" Style="{StaticResource FieldLabel}"/>
+                                            <numericInput:DoubleBox Value="{Binding TriggerHysteresis}" MinValue="0"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,8,0" Width="80">
+                                            <TextBlock Text="Offset (points)" Style="{StaticResource FieldLabel}"/>
+                                            <numericInput:IntBox Value="{Binding TriggerOffset}" MinValue="-2000" MaxValue="2000000000"/>
+                                        </StackPanel>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </DockPanel>
+                        </TabItem>
+
+                        <TabItem x:Name="LoggingTabItem" Header="Logging">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
+                                    <Button Content="Start" Width="70" Style="{StaticResource PrimaryButton}" IsEnabled="{Binding CanEdit}" Click="LogButton_Click"/>
+                                    <Button Content="Stop" Width="70" Margin="6,0" IsEnabled="{Binding IsLogging}" Click="StopLoggingButton_Click"/>
+                                    <Button x:Name="SaveLogDataButton" Content="Save..." Width="70" IsEnabled="False" Click="SaveLogDataButton_Click"/>
+                                </StackPanel>
+                                <StackPanel>
+                                    <WrapPanel IsEnabled="{Binding CanEdit}">
+                                        <StackPanel Margin="0,0,16,8">
+                                            <TextBlock Text="Measure" Style="{StaticResource FieldLabel}"/>
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton GroupName="LogSenseMode" x:Name="LogVoltageRadioButton" Content="Voltage"/>
+                                                <RadioButton GroupName="LogSenseMode" x:Name="LogCurrentRadioButton" Content="Current" IsChecked="True"/>
+                                                <RadioButton GroupName="LogSenseMode" x:Name="LogDVMRadioButton" Content="DVM" IsEnabled="{Binding HasDVM}"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,16,8" Visibility="{Binding HasTwoMeasureChannels, Converter={StaticResource BoolToVisibility}}">
+                                            <TextBlock Text="Output" Style="{StaticResource FieldLabel}"/>
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton GroupName="LogChannelSel" Content="1" x:Name="LogOutChannel1" IsChecked="True"/>
+                                                <RadioButton GroupName="LogChannelSel" Content="2" x:Name="LogOutChannel2"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,8,8" Width="110">
+                                            <TextBlock Text="Interval (s)" Style="{StaticResource FieldLabel}"/>
+                                            <numericInput:DoubleBox Value="{Binding LogInterval}" MinValue="0"
+                                                                    ToolTip="0 is the shortest interval the instrument can do"/>
+                                        </StackPanel>
+                                    </WrapPanel>
+                                    <StackPanel>
+                                        <TextBlock Text="Curves" Style="{StaticResource FieldLabel}"/>
+                                        <StackPanel Orientation="Horizontal" Height="28">
+                                            <CheckBox x:Name="LoggerMinCheckBox"  Content="Min"  Margin="0,0,14,0" IsChecked="True" Click="LoggerCurveCheckBox_Click"/>
+                                            <CheckBox x:Name="LoggerMeanCheckBox" Content="Mean" Margin="0,0,14,0" IsChecked="True" Click="LoggerCurveCheckBox_Click"/>
+                                            <CheckBox x:Name="LoggerMaxCheckBox"  Content="Max"  Margin="0,0,14,0" IsChecked="True" Click="LoggerCurveCheckBox_Click"/>
+                                            <CheckBox x:Name="LoggerRMSCheckBox"  Content="RMS"  Margin="0,0,14,0" Click="LoggerCurveCheckBox_Click"/>
+                                            <CheckBox x:Name="LoggerLowCheckBox"  Content="Low"  Margin="0,0,14,0" Click="LoggerCurveCheckBox_Click"/>
+                                            <CheckBox x:Name="LoggerHighCheckBox" Content="High" Margin="0,0,14,0" Click="LoggerCurveCheckBox_Click"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                            </DockPanel>
+                        </TabItem>
+                    </TabControl>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Padding="6">
+                    <WindowsFormsHost x:Name="ZedGraphHost">
+                        <zed:ZedGraphControl x:Name="zgc" />
+                    </WindowsFormsHost>
+                </Border>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
 </Window>

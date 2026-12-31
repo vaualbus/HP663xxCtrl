@@ -18,6 +18,60 @@ namespace HP663xxCtrl  {
         public InstrumentWorker InstWorker;
         public Thread InstThread;
 
+        // What the instrument is doing: this decides which controls are enabled.
+        bool _IsConnected;
+        public bool IsConnected {
+            get { return _IsConnected; }
+            set { Set(ref _IsConnected, value); UpdateEnabled(); }
+        }
+        bool _IsAcquiring;
+        public bool IsAcquiring {
+            get { return _IsAcquiring; }
+            set { Set(ref _IsAcquiring, value); UpdateEnabled(); }
+        }
+        bool _IsLogging;
+        public bool IsLogging {
+            get { return _IsLogging; }
+            set { Set(ref _IsLogging, value); UpdateEnabled(); }
+        }
+        // Reset, recall and firmware download
+        bool _IsWorking;
+        public bool IsWorking {
+            get { return _IsWorking; }
+            set { Set(ref _IsWorking, value); UpdateEnabled(); }
+        }
+        public bool CanEdit {
+            get { return IsConnected && !IsAcquiring && !IsLogging && !IsWorking; }
+        }
+        public bool CanAcquire {
+            get { return CanEdit && HasAcquisition; }
+        }
+        void UpdateEnabled() {
+            RaisePropertyChanged("CanEdit");
+            RaisePropertyChanged("CanAcquire");
+        }
+
+        // What the instrument has
+        bool _HasAcquisition;
+        public bool HasAcquisition {
+            get { return _HasAcquisition; }
+            set { Set(ref _HasAcquisition, value); UpdateEnabled(); }
+        }
+        bool _HasOutputComp;
+        public bool HasOutputComp {
+            get { return _HasOutputComp; }
+            set { Set(ref _HasOutputComp, value); }
+        }
+        bool _HasHighAlwaysComp;
+        public bool HasHighAlwaysComp {
+            get { return _HasHighAlwaysComp; }
+            set { Set(ref _HasHighAlwaysComp, value); }
+        }
+        bool _HasTwoMeasureChannels;
+        public bool HasTwoMeasureChannels {
+            get { return _HasTwoMeasureChannels; }
+            set { Set(ref _HasTwoMeasureChannels, value); }
+        }
         bool _HasDVM = true;
         public bool HasDVM {
             get { return _HasDVM; }
@@ -34,17 +88,10 @@ namespace HP663xxCtrl  {
             set { this.Set(ref _I1Ranges, value); }
         }
 
-        bool _HasChannel2 = false;
+        bool _HasChannel2 = true;
         public bool HasChannel2 {
             get { return _HasChannel2; }
             set { Set(ref _HasChannel2, value); }
-        }
-
-        bool _DisplayText = true;
-        public bool DisplayText
-        {
-            get { return _DisplayText; }
-            set { Set(ref _DisplayText, value); }
         }
 
         private double _OVPLevel = 20;
@@ -110,6 +157,12 @@ namespace HP663xxCtrl  {
             set { Set(ref _TriggerOffset, value); }
         } 
         
+        private double _LogInterval = 0;
+        public double LogInterval {
+            get { return _LogInterval; }
+            set { Set(ref _LogInterval, value); }
+        }
+
         // Settings to send to the instrument when Apply is pressed.
         public ProgramDetails BuildProgram(bool enabled1, bool enabled2, bool ocp, bool ovp) {
             ProgramDetails details = new ProgramDetails();
@@ -133,6 +186,11 @@ namespace HP663xxCtrl  {
             return state.Flags.OVP || state.Flags.OCP || state.Flags.OverTemperature || state.Flags.RemoteInhibit;
         }
 
+        public static bool IsTripped2(InstrumentState state) {
+            return state.Flags.OVP2 || state.Flags.OCP2;
+        }
+
+        // Text of the badge of output 1
         public static string StatusText1(InstrumentState state) {
             if (IsTripped1(state)) {
                 string text = "TRIPPED:";
@@ -142,24 +200,24 @@ namespace HP663xxCtrl  {
                 if (state.Flags.RemoteInhibit) text += " INHIBIT";
                 return text;
             }
-            string mode = "   ";
-            if (state.Flags.CCPositive) mode = "CC+";
-            else if (state.Flags.CCNegative) mode = "CC-";
-            else if (state.Flags.CC) mode = "CC ";
-            return (state.Flags.Unregulated ? "UNR" : "   ") + " " +
-                   (state.OVP ? "OVP" : "   ") + " " +
-                   (state.OCP ? "OCP" : "   ") + " " +
-                   (state.Flags.CV ? "CV" : "  ") + " " + mode;
+            if (!state.OutputEnabled1) return "OFF";
+            if (state.Flags.Unregulated) return "UNREGULATED";
+            if (state.Flags.CCPositive) return "ON  CC+";
+            if (state.Flags.CCNegative) return "ON  CC-";
+            if (state.Flags.CC) return "ON  CC";
+            if (state.Flags.CV) return "ON  CV";
+            return "ON";
         }
 
         public static string StatusText2(InstrumentState state) {
-            if (state.Flags.OCP2 || state.Flags.OVP2) {
+            if (IsTripped2(state)) {
                 return "TRIPPED:" + (state.Flags.OVP2 ? " OVP" : "") + (state.Flags.OCP2 ? " OCP" : "");
             }
-            return (state.Flags.Unregulated2 ? "UNR" : "   ") + " " +
-                   (state.OCP ? "OCP" : "   ") + " " +
-                   (state.Flags.CV2 ? "CV" : "  ") + " " +
-                   (state.Flags.CC2 ? "CC " : "   ");
+            if (!state.OutputEnabled2) return "OFF";
+            if (state.Flags.Unregulated2) return "UNREGULATED";
+            if (state.Flags.CC2) return "ON  CC";
+            if (state.Flags.CV2) return "ON  CV";
+            return "ON";
         }
 
         public ICommand DLFirmwareCommand { get; private set; }
@@ -170,16 +228,18 @@ namespace HP663xxCtrl  {
             if (!result.HasValue || result == false)
                 return;
             if (InstWorker == null) {
-                MessageBox.Show("No device connected. Cannot download firmware");
+                MessageBox.Show("The instrument has been disconnected.");
                 return;
             }
+            IsWorking = true;
+            InstWorker.StopAcquireRequested = false;
             InstWorker.RequestDLFirmware(sfd.FileName);
+            InstWorker.RequestProgramDetails(); // its answer clears IsWorking
         }
 
         bool CanDownloadFirmware() {
-            return Window.DisconnectButton.IsEnabled && InstWorker != null;
+            return CanEdit;
         }
-        public MainWindow Window;
         public MainWindowVm() {
             DLFirmwareCommand = new RelayCommand(DLFirmware, CanDownloadFirmware);
         }
