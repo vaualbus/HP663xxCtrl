@@ -345,6 +345,90 @@ namespace HP663xxCtrl.Tests
             w.Stop();
         }
 
+        static InstrumentWorker.HistogramDetails HistogramOf(SenseModeEnum mode, double low, double high)
+        {
+            var details = new InstrumentWorker.HistogramDetails();
+            details.SenseMode = mode;
+            details.Bins = 8;
+            details.Low = low;
+            details.High = high;
+            return details;
+        }
+
+        static void TestHistogram()
+        {
+            Console.WriteLine("Histogram");
+            TestWorker w = new TestWorker(A66319D).Start();
+            Check(w.LastState.HasHistogram, "offered");
+            Histogram read = null;
+            int reads = 0;
+            w.HistogramRead += (s, e) => { read = e; reads++; };
+            int start = w.Fake.Commands().Length;
+            w.RequestHistogram(HistogramOf(SenseModeEnum.CURRENT, 0, 0));
+            Wait(() => reads >= 2, "read again and again");
+            int connected = w.Count(InstrumentWorker.StateEnum.Connected);
+            w.StopAcquireRequested = true;
+            Wait(() => w.Count(InstrumentWorker.StateEnum.Connected) > connected, "stops");
+            string[] log = w.Fake.Commands();
+            int conf = Find(log, "CONF:HIST CURR,1,ACDC,1.56E-05,8,IMM,MIN,MAX", start);
+            int init = Find(log, "INIT:NAME HIST", start), trigger = Find(log, "TRIG:ACQ", init), abort = Find(log, "ABORT;*OPC?", start);
+            Check(conf >= 0 && conf < init && init < trigger && trigger < abort, "set, started and stopped");
+            bool quiet = true;
+            for (int i = init; i < abort; i++) if (log[i].Contains("MEAS")) quiet = false;
+            Check(quiet, "nothing else measured in between");
+            Check(read.Counts.Length == 8 && read.Counts[2] == 70000 && read.Counts[7] == 0x80000001, "counts, also over 2^31");
+            Check(Math.Abs(read.Level(8) - 3.07125) < 1e-9 && read.Level(0) == 0, "levels");
+            double sum = 0;
+            foreach (double p in read.Percent()) sum += p;
+            Check(Math.Abs(sum - 100) < 1e-9, "100 % in all");
+            Check(!w.Fake.IntegerFormat, "waveforms in the usual format again");
+
+            w.RequestHistogram(HistogramOf(SenseModeEnum.DVM, -1.5, 1.5));
+            WaitFor(w, "CONF:HIST DVM,1,ACDC,1.56E-05,8,IMM,-1.5,1.5", "DVM, with limits");
+            w.RequestOutputsOff();
+            WaitFor(w, "OUTPUT2 OFF", "outputs off stops it");
+
+            w.RequestHistogram(HistogramOf(SenseModeEnum.VOLTAGE, 5, 1));
+            Wait(() => w.Errors.Count == 1 && w.Errors[0].Contains("below"), "limits the wrong way round");
+            w.Fake.RefuseOn = "CONF:HIST";
+            w.RequestHistogram(HistogramOf(SenseModeEnum.VOLTAGE, 1, 5));
+            Wait(() => w.Errors.Count == 2 && w.Errors[1].Contains("-222"), "refused settings reported");
+            w.Fake.RefuseOn = null;
+            w.Fake.RefuseHistogramRead = true;
+            w.RequestHistogram(HistogramOf(SenseModeEnum.VOLTAGE, 1, 5));
+            Wait(() => w.Errors.Count == 3, "no data: reported");
+            Wait(() => !w.Fake.IntegerFormat, "and the usual format is back");
+            w.Stop();
+
+            w = new TestWorker(A66319D_NoDLog).Start();
+            Check(!w.LastState.HasHistogram, "not offered before A.03");
+            w.Stop();
+            w = new TestWorker(A66309D).Start();
+            Check(!w.LastState.HasHistogram, "not offered on 66309D");
+            w.Stop();
+
+            var file = new StringWriter();
+            MainWindowVm.WriteHistogram(file, read);
+            string[] lines = file.ToString().Trim().Split('\n');
+            Check(lines.Length == 4 + 8 && lines[6].Contains("70000"), "file");
+
+            Console.WriteLine("Histogram of the simulator");
+            var sim = new SimulatedSupply();
+            sim.SetIV(1, 4, 1);
+            sim.EnableOutput(OutputEnum.Output_1, true);
+            sim.StartHistogram(SenseModeEnum.CURRENT, 0, 100, 0, 1);
+            Thread.Sleep(600);
+            Histogram h = sim.ReadHistogram();
+            double idle = 0, pulse = 0;
+            for (int i = 0; i < 100; i++)
+            {
+                if (h.Level(i) < 0.1) idle += h.Percent()[i];
+                if (h.Level(i) > 0.55 && h.Level(i) < 0.65) pulse += h.Percent()[i];
+            }
+            Check(Math.Abs(pulse - 12.5) < 1 && Math.Abs(idle + pulse - 100) < 1e-6, $"0.6 A for {pulse:F1} % of the time, the rest idle");
+            Check(h.Seconds > 0.55 && h.Seconds < 2, $"{h.Seconds:F2} s counted");
+        }
+
         static void TestRefused()
         {
             Console.WriteLine("Settings the firmware refuses");
@@ -571,6 +655,7 @@ namespace HP663xxCtrl.Tests
                 { "logging", TestLogging },
                 { "dvmlog", TestDvmLogging },
                 { "temperatures", TestTemperatures },
+                { "histogram", TestHistogram },
                 { "refused", TestRefused },
                 { "errors", TestErrors },
                 { "models", TestOtherModels },

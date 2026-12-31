@@ -119,6 +119,29 @@ namespace HP663xxCtrl {
         public string swVersion;
     }
 
+    // How often every level occurred, counted by the instrument.
+    public class Histogram {
+        public SenseModeEnum Mode;
+        public double Interval;  // seconds between two readings
+        public double Low, High; // readings outside are in the first and in the last bin
+        public uint[] Counts;
+
+        public double BinWidth { get { return (High - Low) / Counts.Length; } }
+        public double Total { get { return Counts.Sum(x => (double)x); } }
+        public double Seconds { get { return Total * Interval; } }
+
+        // Lower limit of a bin
+        public double Level(int bin) {
+            return Low + bin * BinWidth;
+        }
+
+        // Share of the time in each bin
+        public double[] Percent() {
+            double total = Total;
+            return Counts.Select(x => total > 0 ? 100.0 * x / total : 0).ToArray();
+        }
+    }
+
     interface IFastSMU 
     {
         bool HasOutput2{get;}
@@ -216,6 +239,16 @@ namespace HP663xxCtrl {
         LoggerDatapoint[] EndLogging(OutputEnum channel, SenseModeEnum mode);
 
         bool IsMeasurementFinished();
+
+        //
+        // Histogram of output 1 or of the DVM. Counts until AbortMeasurement.
+        // Limits 0 and 0: the whole range
+        //
+        bool HasHistogram { get; }
+
+        void StartHistogram(SenseModeEnum mode, double interval, int bins, double low, double high);
+
+        Histogram ReadHistogram();
 
     }
 }

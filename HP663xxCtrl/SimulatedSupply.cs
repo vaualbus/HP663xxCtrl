@@ -36,6 +36,7 @@ namespace HP663xxCtrl
         public bool HasSenseProtection { get { return true; } }
         public bool HasTemperatures { get { return true; } }
         public bool HasAcquisition { get { return true; } }
+        public bool HasHistogram { get { return true; } }
         public bool HasTwoMeasureChannels { get { return false; } }
         public int NumOfPresets { get { return presets.Length; } }
 
@@ -240,6 +241,45 @@ namespace HP663xxCtrl
                 for (int i = 0; i < points; i++) result.Data[n][i] = Sample(mode, i * interval);
             }
             return result;
+        }
+
+        private Histogram histogram;
+
+        public void StartHistogram(SenseModeEnum mode, double interval, int bins, double low, double high)
+        {
+            if (low == 0 && high == 0)
+            {
+                high = mode == SenseModeEnum.CURRENT ? set.I1Range * 1.02375 : mode == SenseModeEnum.VOLTAGE ? set.MaxV1 : 25;
+                low = mode == SenseModeEnum.DVM ? -25 : 0;
+            }
+            if (!(low < high) || bins < 8 || bins > 2048)
+            {
+                throw new InvalidOperationException("The instrument did not accept the histogram settings: -222,\"Data out of range\"");
+            }
+            histogram = new Histogram();
+            histogram.Mode = mode;
+            histogram.Interval = Math.Min(1, Math.Max(15.6e-6, interval));
+            histogram.Low = low;
+            histogram.High = high;
+            histogram.Counts = new uint[bins];
+            logTime = 0;
+            clock.Restart();
+        }
+
+        public Histogram ReadHistogram()
+        {
+            for (double now = clock.Elapsed.TotalSeconds; logTime < now; logTime += histogram.Interval)
+            {
+                double position = (Sample(histogram.Mode, logTime) - histogram.Low) / histogram.BinWidth;
+                histogram.Counts[(int)Math.Max(0, Math.Min(histogram.Counts.Length - 1, position))]++;
+            }
+            var copy = new Histogram();
+            copy.Mode = histogram.Mode;
+            copy.Interval = histogram.Interval;
+            copy.Low = histogram.Low;
+            copy.High = histogram.High;
+            copy.Counts = (uint[])histogram.Counts.Clone();
+            return copy;
         }
 
         public void StartLogging(OutputEnum channel, SenseModeEnum mode, double interval = 0)

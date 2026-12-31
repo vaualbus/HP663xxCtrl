@@ -167,6 +167,18 @@ namespace HP663xxCtrl
         // Note that you need to read the '#' before calling this function
         private float[] ReadFloatBlock()
         {
+            byte[] data = ReadBlock();
+            var ret = new float[data.Length / 4];
+            for (int j = 0; j < ret.Length; j++)
+            {
+                ret[j] = BitConverter.ToSingle(data, j * 4);
+            }
+            return ret;
+        }
+
+        // The data of a block of 4 byte numbers, in the byte order of the PC
+        private byte[] ReadBlock()
+        {
             byte[] x;
             int i = 0;
             x = dev.RawIO.Read();
@@ -189,19 +201,13 @@ namespace HP663xxCtrl
                 throw new FormatException();
             }
 
-            int n = len / 4;
-            var ret = new float[n];
-            var be = new byte[4];
-            for (int j = 0; j < n; i += 4, j++)
+            var data = new byte[len];
+            for (int j = 0; j < len; j += 4)
             {
-                // swap byte order
-                be[0] = x[i + 3];
-                be[1] = x[i + 2];
-                be[2] = x[i + 1];
-                be[3] = x[i + 0];
-                ret[j] = BitConverter.ToSingle(be, 0);
+                Array.Copy(x, i + j, data, j, 4);
+                Array.Reverse(data, j, 4);
             }
-            return ret;
+            return data;
         }
 
         private StatusFlags DecodeFlags(OperationStatusEnum opFlags, QuestionableStatusEnum questFlags)
@@ -277,6 +283,7 @@ namespace HP663xxCtrl
 
             var versionParts = swVersion.Split('.');
             HasDataLog = int.Parse(versionParts[1]) >= 3; 
+            HasHistogram = HasDataLog; // came with the same version
 
             WriteString("STATUS:PRESET"); // Clear PTR/NTR/ENABLE register
             EnsurePSCOne();
@@ -343,6 +350,10 @@ namespace HP663xxCtrl
         {
             base.Recover();
             WriteString("ABORT");
+            if (HasHistogram)
+            {
+                WriteString("FORMAT REAL"); // in case the reading of a histogram failed
+            }
         }
 
         public override void Reset()
@@ -793,6 +804,83 @@ namespace HP663xxCtrl
             ret.InstrState = ReadState(HasOutput2, HasDVM);
 
             return new LoggerDatapoint[] {ret};
+        }
+
+        //
+        // Histogram, not in the manual. The instrument takes a reading every interval,
+        // down to 15.6 us, and counts it in one of up to 2048 bins.
+        //
+        private Histogram RunningHistogram; // its settings
+
+        public override void StartHistogram(SenseModeEnum mode, double interval, int bins, double low, double high)
+        {
+            if (!HasHistogram)
+            {
+                throw new NotSupportedException("The histogram needs firmware A.03 or later.");
+            }
+            if (mode == SenseModeEnum.DVM && !HasDVM)
+            {
+                throw new NotSupportedException("This model has no DVM.");
+            }
+            string limits = "MIN,MAX";
+            if (low != 0 || high != 0)
+            {
+                if (!(low < high))
+                {
+                    throw new InvalidOperationException("The lower limit of the histogram must be below the upper one.");
+                }
+                limits = low.ToString(CI) + "," + high.ToString(CI);
+            }
+            string function = mode == SenseModeEnum.CURRENT ? "CURR" : mode == SenseModeEnum.VOLTAGE ? "VOLT" : "DVM";
+            interval = Math.Min(1, Math.Max(15.6e-6, interval));
+
+            // The range and the detector only count for the current, but must be there
+            string range = Query("SENS:CURR:RANG?").Trim();
+            string detector = Query("SENSe:CURRent:DETector?").Trim();
+            WriteString(String.Format(CI, "CONF:HIST {0},{1},{2},{3},{4},IMM,{5}", function, range, detector, interval, bins, limits));
+            string refused = GetNewErrors();
+            if (refused != "")
+            {
+                throw new InvalidOperationException("The instrument did not accept the histogram settings: " + refused);
+            }
+
+            // function, range, detector, interval, bins, trigger, low, high
+            string[] parts = QueryString("CONF:HIST?");
+            RunningHistogram = new Histogram();
+            RunningHistogram.Mode = mode;
+            RunningHistogram.Interval = double.Parse(parts[3], CI);
+            RunningHistogram.Low = double.Parse(parts[6], CI);
+            RunningHistogram.High = double.Parse(parts[7], CI);
+
+            WriteString("INIT:NAME HIST");
+            WriteString("TRIG:ACQ");
+            Query("*ESR?");
+        }
+
+        public override Histogram ReadHistogram()
+        {
+            // The counts only come right as integers: with FORMAT REAL the firmware
+            // sends them as if they were readings.
+            WriteString("FORMAT INT;:FETC:ARR:HIST?");
+            byte[] start = dev.RawIO.Read(1);
+            if (start.Length != 1 || start[0] != '#')
+            {
+                throw new FormatException("Unexpected histogram data");
+            }
+            byte[] data = ReadBlock();
+            WriteString("FORMAT REAL");
+
+            var result = new Histogram();
+            result.Mode = RunningHistogram.Mode;
+            result.Interval = RunningHistogram.Interval;
+            result.Low = RunningHistogram.Low;
+            result.High = RunningHistogram.High;
+            result.Counts = new uint[data.Length / 4];
+            for (int i = 0; i < result.Counts.Length; i++)
+            {
+                result.Counts[i] = BitConverter.ToUInt32(data, i * 4);
+            }
+            return result;
         }
 
         public override void StartMeasure(

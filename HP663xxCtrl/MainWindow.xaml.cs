@@ -27,6 +27,9 @@ namespace HP663xxCtrl {
 
         AcquisitionData AcqDataRecord = null;
 
+        Histogram HistogramRecord = null;  // the last one read
+        bool ShowingHistogram = false;     // in the graph
+
         DisplayState DisplayState = DisplayState.ON; // what the front panel display is now
 
         // True while the controls are being set from the instrument, so that they do
@@ -206,6 +209,7 @@ namespace HP663xxCtrl {
             worker.ProgramDetailsReadback += (s, details) => OnWindowThread(() => HandleProgramDetailsReadback(details));
             ChooseLogOutput = true;
             worker.LogerDatapointAcquired += (s, points) => OnWindowThread(() => HandleLogDatapoint(points));
+            worker.HistogramRead += (s, histogram) => OnWindowThread(() => HandleHistogram(histogram));
             worker.ErrorOccurred += (s, text) => OnWindowThread(() => HandleError(text));
             worker.ErrorsRead += (s, text) => OnWindowThread(() => ErrorLog.Text = "Instrument errors: " + text);
             worker.FirmwareProgress += (s, percent) => OnWindowThread(() => ActivityText.Text = $"Reading firmware {percent} %");
@@ -266,6 +270,7 @@ namespace HP663xxCtrl {
                     VM.HasTwoMeasureChannels = data.HasTwoMeasureChannels;
                     VM.HasSenseProtection = data.HasSenseProtection;
                     VM.HasTemperatures = data.HasTemperatures;
+                    VM.HasHistogram = data.HasHistogram;
                     if (!data.HasTwoMeasureChannels) {
                         AcqOutChannel1.IsChecked = true;
                     }
@@ -273,6 +278,8 @@ namespace HP663xxCtrl {
                         LogOutChannel1.IsChecked = true;
                     if (!data.HasDVM && LogDVMRadioButton.IsChecked.Value)
                         LogCurrentRadioButton.IsChecked = true;
+                    if (!data.HasDVM && HistogramDVMRadioButton.IsChecked.Value)
+                        HistogramCurrentRadioButton.IsChecked = true;
 
                     if (InstrumentProgramsList.Items.Count != data.NumOfPresetPrograms) {
                         InstrumentProgramsList.Items.Clear();
@@ -283,12 +290,13 @@ namespace HP663xxCtrl {
 
                     VM.IsAcquiring = false;
                     VM.IsLogging = false;
+                    VM.IsCounting = false;
                     VM.IsConnected = true;
                     UpdateSaveButtons();
                     break;
 
                 case InstrumentWorker.StateEnum.Measuring:
-                    ActivityText.Text = VM.IsLogging ? "Logging..." : "Measuring...";
+                    ActivityText.Text = VM.IsLogging ? "Logging..." : VM.IsCounting ? "Counting..." : "Measuring...";
                     break;
 
                 case InstrumentWorker.StateEnum.ConnectionFailed:
@@ -308,6 +316,7 @@ namespace HP663xxCtrl {
             VM.IsConnected = false;
             VM.IsAcquiring = false;
             VM.IsLogging = false;
+            VM.IsCounting = false;
             VM.IsWorking = false;
             VM.HasTemperatures = false;
             TemperatureText.Text = "";
@@ -325,6 +334,7 @@ namespace HP663xxCtrl {
         // Data can be saved when there is some, connected or not
         private void UpdateSaveButtons() {
             SaveAcquireButton.IsEnabled = !VM.IsAcquiring && AcqDataRecord != null && AcqDataRecord.DataSeries.Count != 0;
+            SaveHistogramButton.IsEnabled = !VM.IsCounting && HistogramRecord != null;
             SaveLogDataButton.IsEnabled = !VM.IsLogging && ZedgraphLoggingMode && zgc.GraphPane.CurveList.Any(x => x.Points.Count > 0);
         }
 
@@ -454,7 +464,7 @@ namespace HP663xxCtrl {
 
             UpdatingControls = false;
             VM.IsWorking = false;
-            if (!VM.IsAcquiring && !VM.IsLogging)
+            if (!VM.IsAcquiring && !VM.IsLogging && !VM.IsCounting)
                 ActivityText.Text = "Idle";
         }
 
@@ -516,7 +526,7 @@ namespace HP663xxCtrl {
             }
 
             // Same order as HandleLogDatapoint and SaveLogDataButton_Click
-            zgc.GraphPane.CurveList.Clear();
+            ClearGraph("Time (s)");
             string[] names = { "Min", "Mean", "Max", "RMS", "Low", "High" };
             for (int i = 0; i < names.Length; i++)
                 zgc.GraphPane.AddCurve(names[i], new double[0], new double[0], CurveColors[i], SymbolType.None).Line.Width = CurveWidth;
@@ -549,6 +559,107 @@ namespace HP663xxCtrl {
             ActivityText.Text = "Stopping...";
         }
 
+        private void ClearGraph(string xTitle) {
+            var pane = zgc.GraphPane;
+            pane.CurveList.Clear();
+            pane.XAxis.Title.Text = xTitle;
+            pane.YAxis.Type = AxisType.Linear;
+            // Out of a zoom of the graph before
+            foreach (var axis in new[] { (Axis)pane.XAxis, pane.YAxis }) {
+                axis.Scale.MinAuto = true;
+                axis.Scale.MaxAuto = true;
+                axis.Scale.MajorStepAuto = true;
+                axis.Scale.MinorStepAuto = true;
+            }
+            ShowingHistogram = false;
+        }
+
+        private void HistogramButton_Click(object sender, RoutedEventArgs e) {
+            if (VM.InstWorker == null)
+                return;
+            if (GetTreeErrors(HistogramTabItem).Count > 0) {
+                MessageBox.Show(this, "Invalid histogram settings.", "Histogram");
+                return;
+            }
+
+            var details = new InstrumentWorker.HistogramDetails();
+            if (HistogramVoltageRadioButton.IsChecked.Value)
+                details.SenseMode = SenseModeEnum.VOLTAGE;
+            else if (HistogramCurrentRadioButton.IsChecked.Value)
+                details.SenseMode = SenseModeEnum.CURRENT;
+            else
+                details.SenseMode = SenseModeEnum.DVM;
+            details.Interval = VM.HistogramInterval;
+            details.Bins = VM.HistogramBins;
+            details.Low = VM.HistogramLow;
+            details.High = VM.HistogramHigh;
+
+            string output = VM.HasChannel2 ? "Output 1 " : "";
+            ClearGraph(details.SenseMode == SenseModeEnum.CURRENT ? output + "Current (A)" :
+                details.SenseMode == SenseModeEnum.VOLTAGE ? output + "Voltage (V)" : "DVM Voltage (V)");
+            zgc.GraphPane.YAxis.Title.Text = "Share of the time (%)";
+            zgc.Invalidate();
+            ZedgraphLoggingMode = false;
+            ShowingHistogram = true;
+            HistogramRecord = null;
+            ErrorLog.Text = "";
+
+            VM.IsCounting = true;
+            UpdateSaveButtons();
+            VM.InstWorker.StopAcquireRequested = false;
+            VM.InstWorker.RequestHistogram(details);
+        }
+
+        void HandleHistogram(Histogram histogram) {
+            HistogramRecord = histogram;
+            ShowHistogram();
+        }
+
+        private void HistogramLogCheckBox_Click(object sender, RoutedEventArgs e) {
+            ShowHistogram();
+        }
+
+        private void ShowHistogram() {
+            if (!ShowingHistogram || HistogramRecord == null)
+                return;
+            bool log = HistogramLogCheckBox.IsChecked.Value;
+            double[] percent = HistogramRecord.Percent();
+            // A logarithmic scale has no zero: it starts under a single reading, where the empty bins are
+            double empty = log ? 50 / Math.Max(1, HistogramRecord.Total) : 0;
+
+            // The last point closes the last step
+            var points = new PointPairList();
+            for (int i = 0; i <= percent.Length; i++)
+                points.Add(HistogramRecord.Level(i), Math.Max(empty, percent[Math.Min(i, percent.Length - 1)]));
+
+            var pane = zgc.GraphPane;
+            pane.CurveList.Clear();
+            pane.YAxis.Type = log ? AxisType.Log : AxisType.Linear;
+            pane.YAxis.Scale.MinAuto = !log;
+            if (log)
+                pane.YAxis.Scale.Min = empty;
+            var line = pane.AddCurve($"{HistogramRecord.Seconds:F1} s, {HistogramRecord.Total:N0} readings", points, CurveColors[0], SymbolType.None).Line;
+            line.Width = CurveWidth;
+            line.StepType = StepType.ForwardStep;
+            line.Fill = new Fill(Color.FromArgb(70, CurveColors[0]));
+            zgc.AxisChange();
+            zgc.Invalidate();
+        }
+
+        private void SaveHistogramButton_Click(object sender, RoutedEventArgs e) {
+            Microsoft.Win32.SaveFileDialog sfd = new Microsoft.Win32.SaveFileDialog();
+            sfd.DefaultExt = ".csv";
+            sfd.Filter = "CSV file (.csv)|*.csv|All Files (*.*)|*.*"; // Filter files by extension
+            if (sfd.ShowDialog(this) != true)
+                return;
+            try {
+                using (StreamWriter sw = new StreamWriter(sfd.FileName))
+                    MainWindowVm.WriteHistogram(sw, HistogramRecord);
+            } catch (IOException ioex) {
+                MessageBox.Show(this, "The file could not be written:\n\n" + ioex.Message, "Save");
+            }
+        }
+
         private MeasWindowType GetMeasWindowType(string itemSter)
         {
             MeasWindowType retType;
@@ -577,7 +688,7 @@ namespace HP663xxCtrl {
                     return;
                 }
 
-                zgc.GraphPane.CurveList.Clear();
+                ClearGraph("Time (s)");
                 currentColorIdx = 0;
                 ZedgraphLoggingMode = false;
                 VM.InstWorker.StopAcquireRequested = false;

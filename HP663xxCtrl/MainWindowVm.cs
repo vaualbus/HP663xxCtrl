@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Globalization;
+using System.IO;
 using System.Runtime.CompilerServices;
 using System.Linq;
 using System.Text;
@@ -34,6 +36,11 @@ namespace HP663xxCtrl  {
             get { return _IsLogging; }
             set { Set(ref _IsLogging, value); UpdateEnabled(); }
         }
+        bool _IsCounting; // histogram
+        public bool IsCounting {
+            get { return _IsCounting; }
+            set { Set(ref _IsCounting, value); UpdateEnabled(); }
+        }
         // Reset, recall and firmware download
         bool _IsWorking;
         public bool IsWorking {
@@ -41,12 +48,16 @@ namespace HP663xxCtrl  {
             set { Set(ref _IsWorking, value); UpdateEnabled(); }
         }
         public bool CanEdit {
-            get { return IsConnected && !IsAcquiring && !IsLogging && !IsWorking; }
+            get { return IsConnected && !IsAcquiring && !IsLogging && !IsCounting && !IsWorking; }
         }
         public bool CanAcquire {
             get { return CanEdit && HasAcquisition; }
         }
+        public bool CanCount {
+            get { return CanEdit && HasHistogram; }
+        }
         void UpdateEnabled() {
+            RaisePropertyChanged("CanCount");
             RaisePropertyChanged("CanEdit");
             RaisePropertyChanged("CanAcquire");
         }
@@ -76,6 +87,11 @@ namespace HP663xxCtrl  {
         public bool HasSenseProtection {
             get { return _HasSenseProtection; }
             set { Set(ref _HasSenseProtection, value); }
+        }
+        bool _HasHistogram;
+        public bool HasHistogram {
+            get { return _HasHistogram; }
+            set { Set(ref _HasHistogram, value); UpdateEnabled(); }
         }
         bool _HasTemperatures;
         public bool HasTemperatures {
@@ -178,6 +194,27 @@ namespace HP663xxCtrl  {
             set { Set(ref _LogInterval, value); }
         }
 
+        private double _HistogramInterval = 0;
+        public double HistogramInterval {
+            get { return _HistogramInterval; }
+            set { Set(ref _HistogramInterval, value); }
+        }
+        private int _HistogramBins = 512;
+        public int HistogramBins {
+            get { return _HistogramBins; }
+            set { Set(ref _HistogramBins, value); }
+        }
+        private double _HistogramLow = 0;
+        public double HistogramLow {
+            get { return _HistogramLow; }
+            set { Set(ref _HistogramLow, value); }
+        }
+        private double _HistogramHigh = 0;
+        public double HistogramHigh {
+            get { return _HistogramHigh; }
+            set { Set(ref _HistogramHigh, value); }
+        }
+
         // Settings to send to the instrument when Apply is pressed.
         public ProgramDetails BuildProgram(bool enabled1, bool enabled2, bool ocp, bool ovp) {
             ProgramDetails details = new ProgramDetails();
@@ -205,6 +242,18 @@ namespace HP663xxCtrl  {
                     best = i;
             }
             return best;
+        }
+
+        // In the format of the PC, like the other files
+        public static void WriteHistogram(TextWriter file, Histogram histogram) {
+            string sep = CultureInfo.CurrentCulture.TextInfo.ListSeparator;
+            file.WriteLine("SenseMode" + sep + histogram.Mode);
+            file.WriteLine("SamplingPeriod" + sep + histogram.Interval);
+            file.WriteLine("Seconds" + sep + histogram.Seconds);
+            file.WriteLine("From" + sep + "To" + sep + "Count" + sep + "Percent");
+            double[] percent = histogram.Percent();
+            for (int i = 0; i < percent.Length; i++)
+                file.WriteLine(histogram.Level(i) + sep + histogram.Level(i + 1) + sep + histogram.Counts[i] + sep + percent[i]);
         }
 
         // True when a protection has switched output 1 off.

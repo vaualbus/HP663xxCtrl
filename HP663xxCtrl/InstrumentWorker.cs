@@ -32,7 +32,8 @@ namespace HP663xxCtrl
             ReadProgramDetails,
             GetErrors,
             OutputsOff,
-            SetSenseProtection
+            SetSenseProtection,
+            Histogram
         }
         private struct Command
         {
@@ -80,6 +81,7 @@ namespace HP663xxCtrl
             public bool HasAcquisition;
             public bool HasSenseProtection;
             public bool HasTemperatures;
+            public bool HasHistogram;
         }
 
         //
@@ -112,6 +114,7 @@ namespace HP663xxCtrl
         public event EventHandler<StateEventData> StateChanged;
         public event EventHandler<ProgramDetails> ProgramDetailsReadback;
         public event EventHandler<LoggerDatapoint[]> LogerDatapointAcquired;
+        public event EventHandler<Histogram> HistogramRead; // the whole count until now
         public event EventHandler<string> ErrorOccurred;  // something failed, text for the user
         public event EventHandler<string> ErrorsRead;     // answer to RequestErrors
         public event EventHandler<int> FirmwareProgress;  // percent
@@ -138,7 +141,8 @@ namespace HP663xxCtrl
                 HasLocalRemoteComp = dev != null && dev.HasLocalRemoteComp,
                 HasAcquisition = dev != null && dev.HasAcquisition,
                 HasSenseProtection = dev != null && dev.HasSenseProtection,
-                HasTemperatures = dev != null && dev.HasTemperatures
+                HasTemperatures = dev != null && dev.HasTemperatures,
+                HasHistogram = dev != null && dev.HasHistogram
             };
         }
 
@@ -414,6 +418,47 @@ namespace HP663xxCtrl
             MeasurementEnded();
         }
 
+        public struct HistogramDetails
+        {
+            public SenseModeEnum SenseMode;
+            public double Interval; // 0: the shortest
+            public int Bins;
+            public double Low, High; // both 0: the whole range
+        }
+
+        private const double HistogramRefresh = 0.5; // seconds
+
+        private void DoHistogram(HistogramDetails details)
+        {
+            if (StateChanged != null)
+            {
+                StateChanged(this, GetStateData(StateEnum.Measuring));
+            }
+
+            dev.StartHistogram(details.SenseMode, details.Interval, details.Bins, details.Low, details.High);
+
+            // Nothing else may be measured now: the instrument would stop counting.
+            var sinceRead = Stopwatch.StartNew();
+            while (!StopRequested && !StopAcquireRequested)
+            {
+                Thread.Sleep(50);
+                if (sinceRead.Elapsed.TotalSeconds < HistogramRefresh)
+                {
+                    continue;
+                }
+                sinceRead.Restart();
+                Histogram histogram = dev.ReadHistogram();
+                if (HistogramRead != null)
+                {
+                    HistogramRead(this, histogram);
+                }
+            }
+
+            // It counts by itself until it is told to stop.
+            dev.AbortMeasurement();
+            MeasurementEnded();
+        }
+
         //
         // Public functions
         //
@@ -468,6 +513,16 @@ namespace HP663xxCtrl
                 arg1 = new object[] {channel,mode,interval}
             });
         }
+        public void RequestHistogram(HistogramDetails details)
+        {
+            if (StopAcquireRequested == true)
+            {
+                return;
+            }
+
+            EventQueue.Add(new Command() { cmd = CommandEnum.Histogram, arg1 = details });
+        }
+
         public void RequestProgram(ProgramDetails details) 
         {
             EventQueue.Add(new Command() {
@@ -730,7 +785,7 @@ namespace HP663xxCtrl
                     {
                         failures++;
                     }
-                    bool measuring = running == CommandEnum.Acquire || running == CommandEnum.Log;
+                    bool measuring = running == CommandEnum.Acquire || running == CommandEnum.Log || running == CommandEnum.Histogram;
                     try
                     {
                         dev.Recover();
@@ -805,6 +860,9 @@ namespace HP663xxCtrl
                 case CommandEnum.Log:
                     var args = (object[])cmd.arg1;
                     DoLog((OutputEnum)args[0], (SenseModeEnum)args[1], (double)args[2]);
+                    break;
+                case CommandEnum.Histogram:
+                    DoHistogram((HistogramDetails)cmd.arg1);
                     break;
                 case CommandEnum.Program:
                     DoProgram((ProgramDetails)cmd.arg1);

@@ -387,6 +387,47 @@
                                 </StackPanel>
                             </DockPanel>
                         </TabItem>
+
+                        <TabItem x:Name="HistogramTabItem" Header="Histogram">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
+                                    <Button Content="Start" Width="70" Style="{StaticResource PrimaryButton}" IsEnabled="{Binding CanCount}" Click="HistogramButton_Click"
+                                            ToolTipService.ShowOnDisabled="True" ToolTip="The instrument counts how often every level occurs, until Stop. Needs a 663xx with firmware A.03 or later."/>
+                                    <Button Content="Stop" Width="70" Margin="6,0" IsEnabled="{Binding IsCounting}" Click="StopLoggingButton_Click"/>
+                                    <Button x:Name="SaveHistogramButton" Content="Save..." Width="70" IsEnabled="False" Click="SaveHistogramButton_Click"/>
+                                </StackPanel>
+                                <StackPanel>
+                                    <StackPanel Margin="0,0,16,8" IsEnabled="{Binding CanCount}">
+                                        <TextBlock Text="Measure" Style="{StaticResource FieldLabel}"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <RadioButton GroupName="HistogramSenseMode" x:Name="HistogramVoltageRadioButton" Content="Voltage"/>
+                                            <RadioButton GroupName="HistogramSenseMode" x:Name="HistogramCurrentRadioButton" Content="Current" IsChecked="True"/>
+                                            <RadioButton GroupName="HistogramSenseMode" x:Name="HistogramDVMRadioButton" Content="DVM" IsEnabled="{Binding HasDVM}"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <WrapPanel>
+                                        <StackPanel Margin="0,0,8,0" Width="80" IsEnabled="{Binding CanCount}">
+                                            <TextBlock Text="From (V, A)" Style="{StaticResource FieldLabel}"/>
+                                            <numericInput:DoubleBox Value="{Binding HistogramLow}" ToolTip="Lower levels are counted in the first bin. 0 and 0: the whole range"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,8,0" Width="80" IsEnabled="{Binding CanCount}">
+                                            <TextBlock Text="To (V, A)" Style="{StaticResource FieldLabel}"/>
+                                            <numericInput:DoubleBox Value="{Binding HistogramHigh}" ToolTip="Higher levels are counted in the last bin. 0 and 0: the whole range"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,8,0" Width="80" IsEnabled="{Binding CanCount}">
+                                            <TextBlock Text="Bins" Style="{StaticResource FieldLabel}"/>
+                                            <numericInput:IntBox Value="{Binding HistogramBins}" MinValue="8" MaxValue="2048"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,16,0" Width="80" IsEnabled="{Binding CanCount}">
+                                            <TextBlock Text="Interval (s)" Style="{StaticResource FieldLabel}"/>
+                                            <numericInput:DoubleBox Value="{Binding HistogramInterval}" MinValue="0" MaxValue="1" ToolTip="Time between two readings. 0: the shortest, 15.6 us"/>
+                                        </StackPanel>
+                                        <CheckBox x:Name="HistogramLogCheckBox" Content="Logarithmic" VerticalAlignment="Bottom" Margin="0,0,0,6" IsChecked="True"
+                                                  Click="HistogramLogCheckBox_Click" ToolTip="Shows the rare levels too"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </DockPanel>
+                        </TabItem>
                     </TabControl>
                 </Border>
 

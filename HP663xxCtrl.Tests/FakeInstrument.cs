@@ -54,6 +54,24 @@ namespace HP663xxCtrl.Tests
         public bool SplitNewline; // the newline of a block comes in a read of its own
         public Queue<byte[]> DLogBlocks = new Queue<byte[]>(); // answers to FETC:ARR:DLOG?
         private byte[] block;
+        public string HistogramConfig;
+        public bool RefuseHistogramRead;
+        public bool IntegerFormat;
+        public uint[] HistogramCounts = { 1, 2, 70000, 0, 0, 0, 0, 0x80000001 };
+
+        private byte[] HistogramBlock()
+        {
+            string length = (HistogramCounts.Length * 4).ToString();
+            var bytes = new List<byte>(System.Text.Encoding.ASCII.GetBytes("#" + length.Length + length));
+            foreach (uint count in HistogramCounts)
+            {
+                byte[] b = BitConverter.GetBytes(count);
+                Array.Reverse(b);
+                bytes.AddRange(b);
+            }
+            bytes.Add(10);
+            return bytes.ToArray();
+        }
 
         // The format of the 66319D: "#", the length, three times the number of points,
         // then mean, minimum and maximum of each, as big endian floats and a newline
@@ -75,6 +93,19 @@ namespace HP663xxCtrl.Tests
 
         private object RawIO(string name, object[] args)
         {
+            if (name == "Read" && last.EndsWith("FETC:ARR:HIST?") && IntegerFormat && HistogramConfig != null && !RefuseHistogramRead)
+            {
+                byte[] all = HistogramBlock();
+                if (block == null)
+                {
+                    block = all;
+                    return new byte[] { all[0] };
+                }
+                block = null;
+                var rest = new byte[all.Length - 1];
+                Array.Copy(all, 1, rest, 0, rest.Length);
+                return rest;
+            }
             if (name == "Read" && last.StartsWith("FETC:ARR:DLOG?") && (block != null || DLogBlocks.Count > 0))
             {
                 if (block == null)
@@ -108,6 +139,9 @@ namespace HP663xxCtrl.Tests
                     last = (string)args[0];
                     lock (Log) { Log.Add(last); }
                     if (last.StartsWith("CONF:DLOG ") && !RefuseDLogConfig) DLogConfig = last.Substring(10);
+                    if (last.StartsWith("CONF:HIST ")) HistogramConfig = last.Substring(10).Replace("MIN,MAX", "0,3.07125");
+                    if (last.StartsWith("FORMAT ")) IntegerFormat = last.StartsWith("FORMAT INT");
+                    if (last.StartsWith("ABORT")) block = null;
                     if (RefuseOn != null && last.Contains(RefuseOn)) ErrorQueue.Enqueue("-222,\"Data out of range\"");
                     if (last.StartsWith("*RST")) AsciiFormat = true;
                     if (last.StartsWith("FORMAT REAL")) AsciiFormat = false;
@@ -142,6 +176,7 @@ namespace HP663xxCtrl.Tests
             {
                 return ErrorQueue.Count > 0 ? ErrorQueue.Dequeue() : "+0,\"No error\"";
             }
+            if (upper.StartsWith("CONF:HIST?")) return HistogramConfig;
             if (upper.StartsWith("CONF:DLOG?")) return DLogConfig;
             if (upper.Contains("DET") && upper.EndsWith("?")) return "ACDC";
             if (upper == "DIAG:TEMP:AMB?;TUNN?") return "2.65625E+01;3.4E+01";

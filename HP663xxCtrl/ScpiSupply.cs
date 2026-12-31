@@ -27,6 +27,7 @@ namespace HP663xxCtrl
         public bool HasSenseProtection { get; protected set; }
         public bool HasTemperatures { get; protected set; }
         public bool HasAcquisition { get; protected set; }
+        public bool HasHistogram { get; protected set; }
         public bool HasTwoMeasureChannels { get; protected set; }
 
         public int NumOfPresets { get { return 4; } } // TODO: Check on the 2304A and B296x manuals
@@ -291,6 +292,16 @@ namespace HP663xxCtrl
         public virtual void AbortMeasurement()
         {
             Query("ABORT;*OPC?");
+        }
+
+        public virtual void StartHistogram(SenseModeEnum mode, double interval, int bins, double low, double high)
+        {
+            throw new NotSupportedException("No histogram on this instrument.");
+        }
+
+        public virtual Histogram ReadHistogram()
+        {
+            throw new NotSupportedException("No histogram on this instrument.");
         }
 
         public abstract void StartLogging(OutputEnum channel, SenseModeEnum mode, double interval = 0);
