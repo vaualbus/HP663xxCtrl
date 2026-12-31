@@ -276,7 +276,7 @@ namespace HP663xxCtrl  {
         // True when a protection has switched output 1 off.
         public static bool IsTripped1(InstrumentState state) {
             return state.Flags.OVP || state.Flags.OCP || state.Flags.OverTemperature || state.Flags.RemoteInhibit ||
-                   state.Flags.OpenSenseLead;
+                   state.Flags.OpenSenseLead || state.Flags.Fuse;
         }
 
         public static bool IsTripped2(InstrumentState state) {
@@ -303,6 +303,7 @@ namespace HP663xxCtrl  {
                 if (state.Flags.OverTemperature) text += " OVERTEMP";
                 if (state.Flags.RemoteInhibit) text += " INHIBIT";
                 if (state.Flags.OpenSenseLead) text += " OPEN SENSE";
+                if (state.Flags.Fuse) text += " FUSE BLOWN";
                 return text;
             }
             if (!state.OutputEnabled1) return "OFF";

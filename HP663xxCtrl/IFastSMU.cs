@@ -77,6 +77,7 @@ namespace HP663xxCtrl {
         // 663xx Questionable
         public bool OVP, OCP,
             FP_Local, // frontpanel local was pressed
+            Fuse, // output fuse blown
             OverTemperature,
             OpenSenseLead,
             Unregulated2,

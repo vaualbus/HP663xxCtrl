@@ -724,6 +724,54 @@ namespace HP663xxCtrl.Tests
             Check(vm.BuildProgram(true, false, false, false).Enabled2 && !vm.BuildProgram(false, true, false, false).Enabled2, "output 2 follows output 1");
         }
 
+        static void Test66332()
+        {
+            Console.WriteLine("66332A A.01.03");
+            TestWorker w = new TestWorker("HEWLETT-PACKARD,66332A,0,A.01.03");
+            var state = new InstrumentState();
+            var details = new ProgramDetails();
+            double[] data = null;
+            int points = 0;
+            w.NewState += (s, e) => state = e;
+            w.ProgramDetailsReadback += (s, e) => details = e;
+            w.DataAcquired += (s, e) => data = e.Data[0];
+            w.LogerDatapointAcquired += (s, e) => points++;
+            w.Start();
+            Wait(() => w.NewStates() > 1, "readings go on");
+            var has = w.LastState;
+            Check(has.HasAcquisition && !has.HasHistogram && !has.HasOutputCompensation && !has.HasSenseProtection, "only what it has is offered");
+            Check(!details.HasOutput2 && !details.HasDVM && details.HasOVP, "one output, no DVM");
+            Check(MainWindowVm.RangeIndex(details.I1Ranges, details.I1Range) == 1, "5.12 A is the 5 A range");
+            Check(!double.IsNaN(state.V) && !double.IsNaN(state.HeatsinkTemperature), "voltage and temperatures");
+
+            string[] on = Apply(w, 4, true, false, true, 5, false);
+            Check(Find(on, "OUTPUT ON") >= 0 && Find(on, "VOLT 4") >= 0 && Find(on, "VOLTAGE:PROTECTION 5") >= 0, "settings sent");
+
+            w.RequestAcquire(Acquisition(TriggerSlopeEnum.Positive));
+            Wait(() => data != null, "waveform read");
+            Check(data != null && data.Length == 4 && data[1] == 2 && double.IsInfinity(data[2]), "as a list of numbers, over the range marked");
+
+            foreach (SenseModeEnum mode in new[] { SenseModeEnum.CURRENT, SenseModeEnum.VOLTAGE })
+            {
+                points = 0;
+                w.StopAcquireRequested = false;
+                w.RequestLog(OutputEnum.Output_1, mode, 0);
+                Wait(() => points > 1, "log of the " + mode);
+                w.StopAcquireRequested = true;
+                string name = mode == SenseModeEnum.CURRENT ? "CURR" : "VOLT";
+                WaitFor(w, "MEAS:" + name + "?;:FETC:" + name + ":MIN?", "all values from one measurement");
+            }
+            Check(Find(w.Fake.Commands(), ":MEAS:CURR:MIN") < 0, "minimum and maximum are not measured again");
+
+            w.Fake.Questionable = 4;
+            Wait(() => state.Flags.Fuse, "blown fuse seen");
+            Check(MainWindowVm.StatusText1(state) == "TRIPPED: FUSE BLOWN", "and shown");
+            Check(w.Fake.ErrorQueue.Count == 0, "the instrument refused nothing");
+            Check(w.Errors.Count == 0, "no errors");
+            foreach (string e in w.Errors) Console.WriteLine("      " + e);
+            w.Stop();
+        }
+
         static void TestOutputsOff()
         {
             Console.WriteLine("Outputs off while logging");
@@ -826,6 +874,7 @@ namespace HP663xxCtrl.Tests
                 { "errors", TestErrors },
                 { "models", TestOtherModels },
                 { "older66309", TestOlder66309 },
+                { "model66332", Test66332 },
                 { "off", TestOutputsOff },
                 { "simulator", TestSimulator },
                 { "firmware", TestFirmware },

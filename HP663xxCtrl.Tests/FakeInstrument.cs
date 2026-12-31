@@ -29,6 +29,15 @@ namespace HP663xxCtrl.Tests
         public bool OverlapSeen;       // two threads used the session
         public IMessageBasedSession Session;
 
+        public int Questionable;       // condition register
+
+        // What A.01.03 of the 66332A does not have, from its command table
+        private static readonly string[] Not66332A = {
+            "FORM", "INST:", "OUTP2", "OUTPUT2", "VOLT2", "CURR2", "SENS:PROT", "SENSE:PROT", "OUTP:COMP", "OUTPUT:COMP",
+            "OUTP:TYPE", "OUTPUT:TYPE", "DVM", "DLOG", "HIST", "DIAG:VOLT"
+        };
+        private readonly bool is66332A;
+
         private string last = "";
         private int user;
         private int lastThread;
@@ -39,6 +48,7 @@ namespace HP663xxCtrl.Tests
             // From the firmware: A.02.02 has no such commands, A.02.03 needs option 521 for them
             NoH2 = idn.Contains(",66309") && idn.EndsWith("A.02.02");
             OneOutputSwitch = NoH2 || idn.Contains(",66309") && idn.EndsWith("A.02.03");
+            is66332A = idn.Contains(",66332A,");
             AsciiFormat = true;
             object io = new Proxy(typeof(IMessageBasedFormattedIO), FormattedIO).GetTransparentProxy();
             object raw = new Proxy(typeof(IMessageBasedRawIO), RawIO).GetTransparentProxy();
@@ -55,6 +65,10 @@ namespace HP663xxCtrl.Tests
         private bool Refused(string cmd)
         {
             string upper = cmd.ToUpper();
+            if (is66332A)
+            {
+                foreach (string missing in Not66332A) if (upper.Contains(missing)) return true;
+            }
             return OneOutputSwitch && (upper.Contains("OUTP2") || upper.Contains("OUTPUT2") || upper.Contains("INST:COUP")) ||
                 NoH2 && upper.EndsWith("TYPE H2");
         }
@@ -178,6 +192,11 @@ namespace HP663xxCtrl.Tests
                     if (AsciiFormat) throw new FormatException("not a binary block");
                     return new float[] { 1, 2, 3, 4 };
                 }
+                if (name == "ReadLineListOfSingle")
+                {
+                    if (!is66332A) throw new FormatException("not a list");
+                    return new float[] { 1, 2, 9.91E37f, 4 };
+                }
                 if (name == "ReadLine") return Answer(last) + "\n";
                 throw new NotSupportedException(name);
             }
@@ -186,6 +205,9 @@ namespace HP663xxCtrl.Tests
                 user = 0;
             }
         }
+
+        // Of the high current range
+        private string FullScale { get { return is66332A ? "5.1188" : "3.07125"; } }
 
         private string Answer(string cmd)
         {
@@ -206,11 +228,11 @@ namespace HP663xxCtrl.Tests
             {
                 string events = LimitedOnce ? "1280" : "256"; // CV, and CC+ in between
                 LimitedOnce = false; // reading clears it
-                return upper.Contains("OUTP2") ? "256;0;3.07125;1;1;0;1;" + events : "256;0;3.07125;1;1;0;" + events;
+                return "256;" + Questionable + ";" + FullScale + (upper.Contains("OUTP2") ? ";1;1;0;1;" : ";1;1;0;") + events;
             }
             if (upper == "OUTP:TYPE?") return "HIGH";
             if (upper == "OUTP:COMP:MODE?") return CompMode;
-            if (upper == ":SENSE:CURR:RANGE?") return "3.07125"; // the full scale of the 3 A range
+            if (upper == ":SENSE:CURR:RANGE?") return FullScale;
             if (upper.Contains("TINT?")) return "1.56E-5";
             if (upper.StartsWith("DIAG:PEEK"))
             {

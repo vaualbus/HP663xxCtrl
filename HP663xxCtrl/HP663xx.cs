@@ -226,6 +226,7 @@ namespace HP663xxCtrl
             flags.OpenSenseLead = questFlags.HasFlag(QuestionableStatusEnum.OpenSenseLead);
             flags.OVP = questFlags.HasFlag(QuestionableStatusEnum.OV);
             flags.OCP2 = questFlags.HasFlag(QuestionableStatusEnum.OverCurrent2);
+            flags.Fuse = questFlags.HasFlag(QuestionableStatusEnum.FS);
             flags.OverTemperature = questFlags.HasFlag(QuestionableStatusEnum.OverTemperature);
             flags.RemoteInhibit = questFlags.HasFlag(QuestionableStatusEnum.RemoteInhibit);
             flags.Unregulated = questFlags.HasFlag(QuestionableStatusEnum.Unregulated);
@@ -334,7 +335,8 @@ namespace HP663xxCtrl
             }
             SetupSession();
             HasTemperatures = Answers(TemperatureQuery, 2);
-            HasRoughVoltage = Answers(RoughVoltageQuery, 1);
+            HasRoughVoltage = CurrentModel != Models.Model_66312A && CurrentModel != Models.Model_66332A &&
+                Answers(RoughVoltageQuery, 1);
         }
 
         // Not in the manual. All the firmware seen so far has it, from A.01.03 of the
@@ -840,7 +842,8 @@ namespace HP663xxCtrl
             {
                 case SenseModeEnum.CURRENT:
                 {
-                    parts = QueryDouble("MEAS:CURR?;:MEAS:CURR:MIN?;MAX?;ACDC?;LOW?;HIGH?");
+                    // MEAS starts a measurement, FETC only reads it: all values from the same one
+                    parts = QueryDouble("MEAS:CURR?;:FETC:CURR:MIN?;MAX?;ACDC?;LOW?;HIGH?");
                     ret.Mean = parts[0];
                     ret.Min  = parts[1];
                     ret.Max  = parts[2];
@@ -851,7 +854,7 @@ namespace HP663xxCtrl
 
                 case SenseModeEnum.VOLTAGE:
                 {
-                    parts = QueryDouble("MEAS:VOLT?;:MEAS:VOLT:MIN?;MAX?;ACDC?");
+                    parts = QueryDouble("MEAS:VOLT?;:FETC:VOLT:MIN?;MAX?;ACDC?");
                     ret.Mean = parts[0];
                     ret.Min = parts[1];
                     ret.Max = parts[2];
