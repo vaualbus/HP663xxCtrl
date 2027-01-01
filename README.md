@@ -15,7 +15,7 @@ The software is written using Microsoft .Net and communicates with the instrumen
 
 `psu.exe` (project HP663xxCtrl.Cli) controls the same supplies without the window, for scripts and
 for AI agents. Every command answers with JSON and an exit code. `psu help` explains everything,
-and is what an agent should read first.
+and [AGENTS.md](AGENTS.md) is the guide for agents, to the program and to the code.
 
     psu status
     psu set --v 3.3 --i 0.5 --ovp 4
