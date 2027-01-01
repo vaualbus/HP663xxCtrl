@@ -32,12 +32,17 @@
     <Reference Include="PresentationFramework" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="CliTests.cs" />
     <Compile Include="CommandTrace.cs" />
     <Compile Include="FakeInstrument.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="RealInstrument.cs" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\HP663xxCtrl.Cli\HP663xxCtrl.Cli.csproj">
+      <Project>{0D6F6B0A-52C5-4E0B-9C55-6A1E8E0B7F41}</Project>
+      <Name>HP663xxCtrl.Cli</Name>
+    </ProjectReference>
     <ProjectReference Include="..\HP663xxCtrl\HP663xxCtrl.csproj">
       <Project>{EF8523F1-166C-4C10-B8E5-92D7195B1030}</Project>
       <Name>HP663xxCtrl</Name>

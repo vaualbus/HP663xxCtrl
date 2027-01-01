@@ -1,0 +1,67 @@
+psu - controls the supplies of HP663xxCtrl (HP/Agilent 663xx, Keithley 2304A,
+Keysight B296x) without the window.
+
+  psu <command> [--address <VISA address>] [options]
+
+Every command answers with one JSON object. "ok" is false when it failed, and
+"error" says why. null means not measured. "over range" means above the
+measuring range: use a higher one. Units are V, A, seconds and degrees C, and
+numbers have a decimal point and no unit: --v 3.3
+Exit codes: 0 done, 1 failed, 2 wrong command, 3 refused for safety.
+
+READING
+  psu list                 addresses found by VISA
+  psu info                 model, functions, highest settings, limits of the user
+  psu status               settings, readings and protections. Read this first.
+
+SETTINGS (never switch an output on)
+  psu set [--ch 1|2] [--v <V>] [--i <A>] [--ovp <V>|off] [--ocp on|off] [--live]
+                           only changes what is given. --ovp and --ocp are of output 1.
+  psu range --max <A>      current measuring range that fits this current
+  psu detector --type dc|acdc
+  psu comp --type <name> [--live]   output compensation, names in "psu info"
+  psu reset [--live]       settings of the factory, outputs off
+
+OUTPUTS
+  psu on [--ch 1|2|all]    without --ch: output 1. Fails if a protection trips.
+  psu off [--ch 1|2|all]   without --ch: all
+  psu clear                clears a tripped protection. An output that is still
+                           enabled feeds the load again.
+
+MEASURING (--csv writes all the points to a new file, never over an old one)
+  psu log --seconds <s> [--ch 1|2] [--mode current|voltage|dvm] [--interval <s>] [--csv <file>]
+                           mean, lowest and highest value over a time
+  psu wave [--mode current|voltage] [--points 1..4096] [--interval <s>, from 15.6e-6]
+           [--level <trigger level> [--edge rising|falling|either] [--hysteresis <x>]
+           [--offset <points>]] [--timeout <s>] [--csv <file>]
+                           fast waveform of output 1, at once or from a trigger
+  psu hist --seconds <s> [--mode current|voltage|dvm] [--interval <s>] [--bins 8..2048]
+           [--low <x> --high <x>] [--csv <file>]
+                           how often each level occurs, 64000 readings a second
+
+SEVERAL COMMANDS
+  psu shell                reads commands from the input, one on each line, over one
+                           connection: faster. One line of JSON for each. Ends at
+                           the first one that fails.
+
+SAFETY
+  - The supply may be feeding real hardware. Do not switch off, change or reset an
+    output that is on unless the user asked for it.
+  - A change of an output that is on is refused without --live. Only add it when the
+    user wants the change on the running hardware.
+  - Before "on": look at set_voltage and set_current in "psu status", and be sure of
+    what the user's hardware needs. If you do not know, ask.
+  - The user's limits are in psu.ini, next to psu.exe (psu.example.ini shows how).
+    Settings above them are refused. Do not change that file: ask the user.
+  - "in use by another program": the window is connected. Ask the user to disconnect.
+  - Outputs stay as they are when psu ends.
+
+TO TRY WITHOUT HARDWARE
+  --address SIMULATOR is a simulated 66319D. It remembers its settings.
+
+EXAMPLE
+  psu status
+  psu set --v 3.3 --i 0.5 --ovp 4
+  psu on
+  psu log --seconds 10 --interval 0.01 --csv boot.csv
+  psu off

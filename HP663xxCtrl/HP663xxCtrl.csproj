@@ -129,6 +129,7 @@
     <Compile Include="Current.cs" />
     <Compile Include="HP663xx.cs" />
     <Compile Include="IFastSMU.cs" />
+    <Compile Include="InstrumentLock.cs" />
     <Compile Include="InstrumentWorker.cs" />
     <Compile Include="K2304.cs" />
     <Compile Include="ScpiSupply.cs" />

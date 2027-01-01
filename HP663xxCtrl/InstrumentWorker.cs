@@ -783,7 +783,7 @@ namespace HP663xxCtrl
         }
 
         // Picks the driver for whatever answers at the address
-        private static IFastSMU CreateDriver(IMessageBasedSession visaDev)
+        internal static IFastSMU CreateDriver(IMessageBasedSession visaDev)
         {
             IFastSMU driver;
             visaDev.Clear();
@@ -816,6 +816,7 @@ namespace HP663xxCtrl
         {
             // have to open the device to find the ID 
             IMessageBasedSession visaDev = null;
+            InstrumentLock inUse = null;
             string connectError = "";
             try
             {
@@ -825,6 +826,7 @@ namespace HP663xxCtrl
                 }
                 else
                 {
+                    inUse = new InstrumentLock(VisaAddress, 2000);
                     visaDev = OpenSession();
                     dev = CreateDriver(visaDev);
                 }
@@ -880,6 +882,7 @@ namespace HP663xxCtrl
                 try { dev.Close(); } catch (Exception ex) { ReportError(ex.Message); }
                 InstrumentIsConnected = false;
             }
+            if (inUse != null) inUse.Dispose();
 
             if (StateChanged != null)
             {

@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HP663xxCtrl", "HP663xxCtrl\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HP663xxCtrl.Tests", "HP663xxCtrl.Tests\HP663xxCtrl.Tests.csproj", "{5B0C3B7E-6C0B-4B39-9D0E-3F2B7C1A6632}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HP663xxCtrl.Cli", "HP663xxCtrl.Cli\HP663xxCtrl.Cli.csproj", "{0D6F6B0A-52C5-4E0B-9C55-6A1E8E0B7F41}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -21,6 +23,10 @@ Global
 		{5B0C3B7E-6C0B-4B39-9D0E-3F2B7C1A6632}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{5B0C3B7E-6C0B-4B39-9D0E-3F2B7C1A6632}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{5B0C3B7E-6C0B-4B39-9D0E-3F2B7C1A6632}.Release|Any CPU.Build.0 = Release|Any CPU
+		{0D6F6B0A-52C5-4E0B-9C55-6A1E8E0B7F41}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0D6F6B0A-52C5-4E0B-9C55-6A1E8E0B7F41}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0D6F6B0A-52C5-4E0B-9C55-6A1E8E0B7F41}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0D6F6B0A-52C5-4E0B-9C55-6A1E8E0B7F41}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

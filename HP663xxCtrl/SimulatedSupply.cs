@@ -48,6 +48,12 @@ namespace HP663xxCtrl
             for (int i = 0; i < presets.Length; i++) presets[i] = set;
         }
 
+        // Goes on with the settings of an earlier one
+        public SimulatedSupply(ProgramDetails settings) : this()
+        {
+            set = settings;
+        }
+
         public void Reset()
         {
             set = new ProgramDetails();

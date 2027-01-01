@@ -55,3 +55,4 @@ using System.Windows;
 [assembly: AssemblyFileVersion("1.0.0.0")]
 
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("HP663xxCtrl.Tests")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("psu")]

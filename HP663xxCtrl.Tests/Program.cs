@@ -32,7 +32,7 @@ namespace HP663xxCtrl.Tests
             private int newStates;
             public int NewStates() { return newStates; }
 
-            public TestWorker(string idn) : base("fake")
+            public TestWorker(string idn) : base("fake " + Guid.NewGuid()) // several test programs may run at once
             {
                 Fake = new FakeInstrument(idn);
                 refreshDelay_ms = 50;
@@ -69,7 +69,7 @@ namespace HP663xxCtrl.Tests
             }
         }
 
-        static void Check(bool ok, string what)
+        internal static void Check(bool ok, string what)
         {
             if (!ok) failed++;
             Console.WriteLine((ok ? "   ok    " : "   FAIL  ") + what);
@@ -878,6 +878,9 @@ namespace HP663xxCtrl.Tests
                 { "off", TestOutputsOff },
                 { "simulator", TestSimulator },
                 { "firmware", TestFirmware },
+                { "cli-settings", CliTests.RunSettings },
+                { "cli-measuring", CliTests.RunMeasuring },
+                { "cli-bus", CliTests.RunBus },
             };
             foreach (var test in tests)
             {
